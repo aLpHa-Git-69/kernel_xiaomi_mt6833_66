@@ -2536,18 +2536,6 @@ static int fts_ts_probe(struct spi_device *spi)
 		FTS_ERROR("spi setup fail");
 		return ret;
 	}
-#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
-	memset(&xiaomi_touch_interfaces, 0x00, sizeof(struct xiaomi_touch_interface));
-	xiaomi_touch_interfaces.palm_sensor_write = fts_palm_sensor_write;
-	xiaomi_touch_interfaces.setModeValue = fts_set_cur_value;
-	xiaomi_touch_interfaces.getModeValue = fts_get_mode_value;
-	xiaomi_touch_interfaces.getModeAll = fts_get_mode_all;
-	xiaomi_touch_interfaces.resetMode = fts_reset_mode;
-	xiaomi_touch_interfaces.getModeCurValue = fts_get_mode_cur_value;
-	xiaomitouch_register_modedata(&xiaomi_touch_interfaces);
-	fts_init_touchmode_data();
-#endif
-
 	/* malloc memory for global struct variable */
 	ts_data = (struct fts_ts_data *)kzalloc(sizeof(*ts_data), GFP_KERNEL);
 	if (!ts_data) {
@@ -2569,6 +2557,18 @@ static int fts_ts_probe(struct spi_device *spi)
 		kfree_safe(ts_data);
 		return ret;
 	}
+
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+	memset(&xiaomi_touch_interfaces, 0x00, sizeof(struct xiaomi_touch_interface));
+	xiaomi_touch_interfaces.palm_sensor_write = fts_palm_sensor_write;
+	xiaomi_touch_interfaces.setModeValue = fts_set_cur_value;
+	xiaomi_touch_interfaces.getModeValue = fts_get_mode_value;
+	xiaomi_touch_interfaces.getModeAll = fts_get_mode_all;
+	xiaomi_touch_interfaces.resetMode = fts_reset_mode;
+	xiaomi_touch_interfaces.getModeCurValue = fts_get_mode_cur_value;
+	xiaomitouch_register_modedata(&xiaomi_touch_interfaces);
+	fts_init_touchmode_data();
+#endif
 
 	FTS_INFO("Touch Screen(SPI BUS) driver prboe successfully");
 	return 0;

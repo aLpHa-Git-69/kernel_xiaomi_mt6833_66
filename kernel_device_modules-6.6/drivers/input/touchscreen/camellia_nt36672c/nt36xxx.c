@@ -2103,18 +2103,6 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 		ret = -ENOMEM;
 		goto err_malloc_rbuf;
 	}
-	#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
-	memset(&xiaomi_touch_interfaces, 0x00, sizeof(struct xiaomi_touch_interface));
-	xiaomi_touch_interfaces.palm_sensor_write = nvt_palm_sensor_write;
-	NVT_LOG("xiaomitouch_register_modedata:xinabo:start!");
-	xiaomi_touch_interfaces.setModeValue = nvt_set_cur_value;
-	xiaomi_touch_interfaces.getModeValue = nvt_get_mode_value;
-	xiaomi_touch_interfaces.getModeAll = nvt_get_mode_all;
-	xiaomi_touch_interfaces.resetMode = nvt_reset_Mode;
-	xiaomi_touch_interfaces.getModeCurValue = nvt_get_mode_cur_value;
-	xiaomitouch_register_modedata(&xiaomi_touch_interfaces);
-	nvt_init_touchmode_data();
-	#endif
 	ts->client = client;
 	spi_set_drvdata(client, ts);
 	/*BSP.TP add nvt_irq - 2020.11.11 - Start*/
@@ -2384,6 +2372,18 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 	/*BSP.TP add nvt_irq - 2020.11.11 - End*/
 	NVT_LOG("end\n");
 
+	#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+	memset(&xiaomi_touch_interfaces, 0x00, sizeof(struct xiaomi_touch_interface));
+	xiaomi_touch_interfaces.palm_sensor_write = nvt_palm_sensor_write;
+	NVT_LOG("xiaomitouch_register_modedata:xinabo:start!");
+	xiaomi_touch_interfaces.setModeValue = nvt_set_cur_value;
+	xiaomi_touch_interfaces.getModeValue = nvt_get_mode_value;
+	xiaomi_touch_interfaces.getModeAll = nvt_get_mode_all;
+	xiaomi_touch_interfaces.resetMode = nvt_reset_Mode;
+	xiaomi_touch_interfaces.getModeCurValue = nvt_get_mode_cur_value;
+	xiaomitouch_register_modedata(&xiaomi_touch_interfaces);
+	nvt_init_touchmode_data();
+	#endif
 	nvt_irq_enable(true);
 
 	return 0;
