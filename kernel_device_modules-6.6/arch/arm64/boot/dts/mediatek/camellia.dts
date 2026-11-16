@@ -34,7 +34,7 @@
 
 &mt6360_regulator {
 	pwr-off-seq = [04 00 00 02];
-	sdcard-hlact = <0>;
+	sdcard-hlact = <1>;
 };
 
 
