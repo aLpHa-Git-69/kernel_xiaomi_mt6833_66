@@ -978,12 +978,13 @@ static inline int adopt_CAMERA_HW_FeatureControl(void *pBuf)
 	}
 
 	if (FeatureParaLen != 0 && pFeatureCtrl->pFeaturePara != NULL) {
-		pFeaturePara = kmalloc(FeatureParaLen, GFP_KERNEL);
+		pFeaturePara = kzalloc(max_t(unsigned int, FeatureParaLen,
+					     3 * sizeof(unsigned long long)),
+				       GFP_KERNEL);
 		if (pFeaturePara == NULL) {
 			PK_PR_ERR(" ioctl allocate mem failed\n");
 			return -ENOMEM;
 		}
-		memset(pFeaturePara, 0x0, FeatureParaLen);
 
 		if (copy_from_user((void *)pFeaturePara,
 				   (void *)pFeatureCtrl->pFeaturePara,
