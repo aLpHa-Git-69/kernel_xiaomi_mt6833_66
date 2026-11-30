@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [base, sukisu]
+        variant: [sukisu]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -68,9 +68,17 @@ jobs:
       - name: Download Android clang r510928
         if: steps.clang-cache.outputs.cache-hit != 'true'
         run: |
-          curl --fail --location --retry 3 \
-            'https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android15-release/clang-r510928.tar.gz' \
-            -o out/clang.tar.gz
+          for attempt in 1 2 3 4 5; do
+            rm -f out/clang.tar.gz
+            if curl --fail --location --retry 3 \
+                'https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android15-release/clang-r510928.tar.gz' \
+                -o out/clang.tar.gz && gzip -t out/clang.tar.gz; then
+              break
+            fi
+            echo "clang download attempt $attempt was truncated, retrying" >&2
+            [ "$attempt" = 5 ] && exit 1
+            sleep $((attempt * 20))
+          done
           tar -xzf out/clang.tar.gz -C out/toolchain
           rm out/clang.tar.gz
       - name: Set toolchain and get verified AnyKernel3 template
@@ -161,10 +169,6 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: kernel-base
-          path: out/payload-base
-      - uses: actions/download-artifact@v4
-        with:
           name: kernel-sukisu
           path: out/payload-sukisu
       - name: Pack and verify flashable ZIP
@@ -174,17 +178,16 @@ jobs:
           mkdir -p out/template out/dist
           gh release download "$AK3_TAG" --repo SantiPT007/kernel_xiaomi_mt6833 \
             --pattern "$AK3_ZIP" --dir out/template
-          python3 camellia/tools/pack-ak3.py "out/template/$AK3_ZIP" \
-            out/payload-base out/payload-sukisu \
-            "out/dist/camellia-6.6-speaker-test-${GITHUB_SHA:0:8}-AnyKernel3.zip"
+          python3 camellia/tools/pack-ak3.py --sukisu-only camellia/ak3/anykernel-sukisu.sh \
+            "out/template/$AK3_ZIP" out/payload-sukisu \
+            "out/dist/camellia-6.6-SukiSU-DirectFlash-${GITHUB_SHA:0:8}.zip"
           {
-            echo "### Camellia speaker test"
+            echo "### Camellia 6.6 SukiSU DirectFlash"
             echo "Source: $GITHUB_SHA"
-            echo 'Volume Up selects SukiSU-Ultra; Volume Down selects base.'
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: camellia-speaker-test-AnyKernel3
+          name: camellia-6.6-SukiSU-DirectFlash
           path: out/dist/*
           if-no-files-found: error
           compression-level: 0
