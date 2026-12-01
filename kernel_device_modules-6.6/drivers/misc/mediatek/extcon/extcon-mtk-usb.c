@@ -349,6 +349,10 @@ static int mtk_usb_extcon_vbus_init(struct mtk_extcon_info *extcon)
 	extcon->vbus =  devm_regulator_get_exclusive(dev, "vbus");
 
 	if (IS_ERR(extcon->vbus)) {
+		if (PTR_ERR(extcon->vbus) == -EPROBE_DEFER) {
+			extcon->vbus = NULL;
+			return -EPROBE_DEFER;
+		}
 		/* try to get by name */
 		extcon->vbus =  devm_regulator_get_exclusive(dev, "usb-otg-vbus");
 
@@ -468,7 +472,7 @@ static int mtk_usb_extcon_tcpc_init(struct mtk_extcon_info *extcon)
 	tcpc_dev = tcpc_dev_get_by_name(tcpc_name);
 	if (!tcpc_dev) {
 		dev_err(extcon->dev, "get tcpc device fail\n");
-		return -ENODEV;
+		return -EPROBE_DEFER;
 	}
 
 	extcon->tcpc_nb.notifier_call = mtk_extcon_tcpc_notifier;
@@ -691,6 +695,14 @@ static int mtk_usb_extcon_probe(struct platform_device *pdev)
 
 	extcon->dev = dev;
 
+#if IS_ENABLED(CONFIG_TCPC_CLASS)
+	if (of_property_read_string(dev->of_node, "tcpc", &tcpc_name) == 0 &&
+	    !tcpc_dev_get_by_name(tcpc_name)) {
+		dev_info(dev, "tcpc %s not ready yet, deferring probe\n", tcpc_name);
+		return -EPROBE_DEFER;
+	}
+#endif
+
 	/* extcon */
 	extcon->edev = devm_extcon_dev_allocate(dev, usb_extcon_cable);
 	if (IS_ERR(extcon->edev)) {
@@ -717,6 +729,11 @@ static int mtk_usb_extcon_probe(struct platform_device *pdev)
 
 	/* vbus */
 	ret = mtk_usb_extcon_vbus_init(extcon);
+	if (ret == -EPROBE_DEFER) {
+		if (extcon->role_sw)
+			usb_role_switch_put(extcon->role_sw);
+		return -EPROBE_DEFER;
+	}
 	if (ret < 0)
 		dev_err(dev, "failed to init vbus\n");
 
@@ -853,4 +870,5 @@ module_exit(mtk_usb_extcon_exit);
 
 MODULE_LICENSE("GPL");
 MODULE_DESCRIPTION("MediaTek Extcon USB Driver");
+MODULE_SOFTDEP("pre: tcpc_mt6360");
 

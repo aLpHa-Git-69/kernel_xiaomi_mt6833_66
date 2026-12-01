@@ -120,7 +120,9 @@ jobs:
           CCACHE_DIR: ${{ github.workspace }}/out/ccache
           CCACHE_BASEDIR: ${{ github.workspace }}
           CCACHE_COMPILERCHECK: string:android-clang-r510928
-          CCACHE_MAXSIZE: 2G
+          CCACHE_SLOPPINESS: file_macro,time_macros,include_file_mtime,include_file_ctime
+          CCACHE_NOHASHDIR: '1'
+          CCACHE_MAXSIZE: 3G
         run: |
           bash camellia/build.sh
           ccache --show-stats
@@ -134,14 +136,23 @@ jobs:
         env:
           VARIANT: ${{ matrix.variant }}
         run: bash camellia/stage-ak3.sh
-      - name: Upload kernel payload
-        if: always() && steps.compile.outcome == 'success'
-        uses: actions/upload-artifact@v4
+      - name: Pack and verify flashable ZIP
+        run: |
+          mkdir -p out/dist
+          python3 camellia/tools/pack-ak3.py --sukisu-only camellia/ak3/anykernel-sukisu.sh \
+            "out/template/$AK3_ZIP" out/payload \
+            "out/dist/camellia-6.6-SukiSU-DirectFlash-${GITHUB_SHA:0:8}.zip"
+          {
+            echo "### Camellia 6.6 SukiSU DirectFlash"
+            echo "Source: $GITHUB_SHA"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
         with:
-          name: kernel-${{ matrix.variant }}
-          path: out/payload/
+          name: camellia-6.6-SukiSU-DirectFlash
+          path: out/dist/*
           if-no-files-found: error
-          retention-days: 7
+          compression-level: 0
+          retention-days: 14
       - name: Upload build diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -158,37 +169,3 @@ jobs:
             out/ak3-stage/modules-selected.txt
           if-no-files-found: ignore
           retention-days: 7
-
-  package:
-    needs: build
-    runs-on: ubuntu-22.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: kernel-sukisu
-          path: out/payload-sukisu
-      - name: Pack and verify flashable ZIP
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p out/template out/dist
-          gh release download "$AK3_TAG" --repo SantiPT007/kernel_xiaomi_mt6833 \
-            --pattern "$AK3_ZIP" --dir out/template
-          python3 camellia/tools/pack-ak3.py --sukisu-only camellia/ak3/anykernel-sukisu.sh \
-            "out/template/$AK3_ZIP" out/payload-sukisu \
-            "out/dist/camellia-6.6-SukiSU-DirectFlash-${GITHUB_SHA:0:8}.zip"
-          {
-            echo "### Camellia 6.6 SukiSU DirectFlash"
-            echo "Source: $GITHUB_SHA"
-          } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: camellia-6.6-SukiSU-DirectFlash
-          path: out/dist/*
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14

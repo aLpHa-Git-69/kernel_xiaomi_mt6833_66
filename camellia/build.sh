@@ -16,7 +16,17 @@ mkdir -p "$O"; : > "$O/.config"
 ( cd "$O" && make "${A[@]}" gki_defconfig > config.log 2>&1 && \
   bash "$K/scripts/kconfig/merge_config.sh" -m .config "$DM/arch/arm64/configs/mgk_64_k66_defconfig" \
      "$DM/kernel/configs/mt6833_overlay.config" "$DM/kernel/configs/sign.config" "$DM/kernel/configs/userdebug.config" >> config.log 2>&1 )
-"$K/scripts/config" --file "$O/.config" -d WERROR -d DEBUG_INFO_BTF -d MMC_DW -d MODULE_SIG_FORCE -d TRIM_UNUSED_KSYMS -d DEBUG_DRIVER --set-str MICROTRUST_TEE_VERSION 400 --set-str MODULE_SIG_KEY certs/signing_key.pem -d MTK_CROSS_SCHEDULER -d CSA37F71_SENSOR_NDT -d CHARGER_MT6379 -m MTK_IMGSENSOR_ISP6S_MON -e MACH_CAMERA_MT6833 --set-str CUSTOM_KERNEL_IMGSENSOR "ov48b_qtech_main_mipi_raw ov48b_aac_main_mipi_raw ov8856_ofilm_front_mipi_raw ov8856_aac_front_mipi_raw gc02m1b_qtech_depth_mipi_mono gc02m1b_aac_depth_mipi_mono hi259h_qtech_macro_mipi_raw hi259h_aac_macro_mipi_raw ov02b10_aac_macro_mipi_raw" -d DEVICE_MODULES_CHARGER_MT6370 -m CUSTOM_KERNEL_SENSORHUB -d CAMERA_PMIC_ENABLE -d MTK_LENS -d SND_SOC_SIA91XX_V3_1_0 -d DEVICE_MODULES_SND_SOC_MT6991 -m DRM_PANEL_CAMELLIA -m NFC_ST21NFC
+"$K/scripts/config" --file "$O/.config" -d WERROR -d DEBUG_INFO -d DEBUG_INFO_DWARF5 -d DEBUG_INFO_COMPRESSED_ZSTD -e DEBUG_INFO_NONE -d DEBUG_INFO_BTF -d MMC_DW -d MODULE_SIG_FORCE -d TRIM_UNUSED_KSYMS -d DEBUG_DRIVER --set-str MICROTRUST_TEE_VERSION 400 --set-str MODULE_SIG_KEY certs/signing_key.pem -d MTK_CROSS_SCHEDULER -d CSA37F71_SENSOR_NDT -d CHARGER_MT6379 -m MTK_IMGSENSOR_ISP6S_MON -e MACH_CAMERA_MT6833 --set-str CUSTOM_KERNEL_IMGSENSOR "ov48b_qtech_main_mipi_raw ov48b_aac_main_mipi_raw ov8856_ofilm_front_mipi_raw ov8856_aac_front_mipi_raw gc02m1b_qtech_depth_mipi_mono gc02m1b_aac_depth_mipi_mono hi259h_qtech_macro_mipi_raw hi259h_aac_macro_mipi_raw ov02b10_aac_macro_mipi_raw" -d DEVICE_MODULES_CHARGER_MT6370 -m CUSTOM_KERNEL_SENSORHUB -d CAMERA_PMIC_ENABLE -d MTK_LENS -d SND_SOC_SIA91XX_V3_1_0 -d DEVICE_MODULES_SND_SOC_MT6991 -m DRM_PANEL_CAMELLIA -m NFC_ST21NFC \
+  -d MTK_APUSYS_SUPPORT -d TRUSTY -d MTK_WLA -d MTK_TINYSYS_VCP_SUPPORT -d MTK_TINYSYS_VCP_V2_SUPPORT \
+  -d MTK_LPM_MT6983 -d MTK_LPM_MT6985 -d MTK_LPM_MT6886 -d MTK_LPM_MT6897 \
+  -d DEVICE_MODULES_STMMAC_ETH -d DEVICE_MODULES_DWMAC_MEDIATEK -d DEVICE_MODULES_SGMII_PWR -d DEVICE_MODULES_MAXLINEAR_GPHY -d DEVICE_MODULES_REALTEK_PHY \
+  -d TOUCHSCREEN_MT6985_ALPHA_SUPPORT -d TOUCHSCREEN_BOTAI_MULTI_TOUCH -d TOUCHSCREEN_GT9XX -d TOUCHSCREEN_GOODIX_BRL -d TOUCHSCREEN_ILITEK_TOUCH -d TOUCHSCREEN_SYNAPTICS_DSX_CORE_96789 -d TOUCHSCREEN_SYNAPTICS_DSX_CORE_96851 -d TOUCHSCREEN_FOCALTECH_TOUCH -d TOUCHSCREEN_NT36xxx_HOSTDL_SPI \
+  -d SND_SOC_MT6885 -d SND_SOC_MT6885_MT6359P -d SND_SOC_MT6886 -d SND_SOC_MT6886_MT6368 -d SND_SOC_MT6897 -d SND_SOC_MT6899 -d SND_SOC_MT6899_MT6368 -d SND_SOC_MT6985 -d SND_SOC_MT6989 -d SND_SOC_MT6991 -d SND_SOC_MT6991_MT6681
+for sym in $(grep -oE '^CONFIG_(DRM_PANEL_[A-Z0-9_]+|COMMON_CLK_MT6(886|897|899|983|985|989|991)[A-Z0-9_]*|DEVAPC_MT6(761|768|781|853|877|879|886|893|895|897|899|983|985|989|991))=' "$O/.config" \
+    | sed 's/^CONFIG_//; s/=$//' \
+    | grep -vE '^DRM_PANEL_(CAMELLIA|BRIDGE|ORIENTATION_QUIRKS)$'); do
+  "$K/scripts/config" --file "$O/.config" -d "$sym"
+done
 make "${A[@]}" olddefconfig >> "$O/config.log" 2>&1
 "$K/scripts/config" --file "$O/.config" -e SDCARD_FS -e PSTORE -e PSTORE_RAM -e PSTORE_CONSOLE -e PSTORE_PMSG -e PSTORE_FTRACE \
   -e SERIAL_8250 -e SERIAL_8250_CONSOLE -e SERIAL_8250_MT6577 -e SERIAL_EARLYCON \
