@@ -1,0 +1,116 @@
+name: Build Camellia 6.6 DLKM kernel prebuilts
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [a15-k66]
+    paths:
+      - '.github/workflows/camellia-dlkm-build.yml'
+      - 'camellia/build.sh'
+      - 'camellia/stage-dlkm.sh'
+      - 'camellia/ramdisk-modules-boot.txt'
+      - 'camellia/vendor_dlkm-modules.txt'
+      - 'kernel_device_modules-6.6/drivers/media/platform/Makefile'
+      - 'kernel_device_modules-6.6/arch/arm64/boot/dts/mediatek/camellia.dts'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: camellia-dlkm-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential bc bison flex libssl-dev libelf-dev \
+            device-tree-compiler kmod python3 curl ccache
+          mkdir -p out/toolchain
+
+      - name: Restore Android clang
+        id: clang
+        uses: actions/cache/restore@v4
+        with:
+          path: out/toolchain
+          key: android-clang-linux-r510928
+
+      - name: Download Android clang
+        if: steps.clang.outputs.cache-hit != 'true'
+        run: |
+          curl --fail --location --retry 3 \
+            'https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android15-release/clang-r510928.tar.gz' \
+            -o out/clang.tar.gz
+          tar -xzf out/clang.tar.gz -C out/toolchain
+          rm out/clang.tar.gz
+
+      - name: Save Android clang
+        if: steps.clang.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: out/toolchain
+          key: android-clang-linux-r510928
+
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: out/ccache
+          key: ccache-camellia-dlkm-r510928-${{ github.run_id }}
+          restore-keys: |
+            ccache-camellia-dlkm-r510928-
+
+      - name: Build 6.6 kernel and modules (native VCU/VCodec)
+        id: compile
+        env:
+          CLANG_BIN: ${{ github.workspace }}/out/toolchain/bin
+          USE_CCACHE: '1'
+          LOCALVERSION_SUFFIX: -camellia-a15
+          CCACHE_DIR: ${{ github.workspace }}/out/ccache
+          CCACHE_BASEDIR: ${{ github.workspace }}
+          CCACHE_COMPILERCHECK: string:android-clang-r510928
+          CCACHE_MAXSIZE: 2G
+        run: |
+          bash camellia/build.sh
+          ccache --show-stats
+
+      - name: Save ccache
+        if: always() && steps.compile.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: out/ccache
+          key: ccache-camellia-dlkm-r510928-${{ github.run_id }}
+
+      - name: Stage device_xiaomi_camellia-kernel (ramdisk + system_dlkm + vendor_dlkm)
+        env:
+          CLANG_BIN: ${{ github.workspace }}/out/toolchain/bin
+        run: |
+          bash camellia/stage-dlkm.sh
+
+      - name: Upload device_xiaomi_camellia-kernel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: device_xiaomi_camellia-kernel
+          path: out/camellia-kernel/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: camellia-dlkm-build-logs
+          include-hidden-files: true
+          path: |
+            out/kernel/*.log
+            out/kernel/.config
+            out/dlkm-stage/depmod-check.log
+          if-no-files-found: ignore
+          retention-days: 7
