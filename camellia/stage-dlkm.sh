@@ -41,8 +41,10 @@ dtc -q -@ -I dts -O dtb -o "$W/mt6833.dtb" "$W/mt6833.pre.dts"
 dtc -q -@ -I dts -O dtb -o "$W/camellia.dtbo" "$W/camellia.pre.dts"
 fdtoverlay -i "$W/mt6833.dtb" -o "$STAGE_OUT/dtb/mt6833.dtb" "$W/camellia.dtbo"
 
-# 2. Compress kernel Image
+# 2. Compress kernel Image and export UAPI headers tarball for LineageOS
 gzip -9 -c "$O/arch/arm64/boot/Image" > "$STAGE_OUT/Image.gz"
+make -C "$R" O="$O" ARCH=arm64 INSTALL_HDR_PATH="$W/uapi/usr" headers_install > /dev/null
+tar -czf "$STAGE_OUT/kernel-uapi-headers.tar.gz" -C "$W/uapi" usr
 
 # 3. Collect all built in-tree GKI modules (candidates for system_dlkm)
 M_ALL="$W/all/lib/modules/$REL"
