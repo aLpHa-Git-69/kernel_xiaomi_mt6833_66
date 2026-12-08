@@ -14,6 +14,7 @@
 #include <linux/compat.h>
 
 #define SHARE_BUF_SIZE 80
+#define SHARE_BUF_SIZE_64	64
 #define LOG_INFO_SIZE 1024
 #define VCODEC_CMDQ_CMD_MAX           (2048)
 
@@ -185,6 +186,7 @@ enum gce_event_id {
 
 
 #define VCU_SET_OBJECT	_IOW('v', 0, struct share_obj)
+#define VCU_SET_OBJECT_64	_IOW('v', 0, struct share_obj_64)
 #define VCU_MVA_ALLOCATION	_IOWR('v', 1, struct mem_obj)
 #define VCU_MVA_FREE		_IOWR('v', 2, struct mem_obj)
 #define VCU_CACHE_FLUSH_ALL	_IOWR('v', 3, struct mem_obj)
@@ -195,6 +197,7 @@ enum gce_event_id {
 #define VCU_GCE_SET_CMD_FLUSH _IOW('v', 8, struct gce_cmdq_obj)
 #define VCU_GCE_WAIT_CALLBACK _IOW('v', 9, struct gce_obj)
 #define VCU_GET_OBJECT		_IOWR('v', 10, struct share_obj)
+#define VCU_GET_OBJECT_64	_IOWR('v', 10, struct share_obj_64)
 #define VCU_GET_LOG_OBJECT	_IOW('v', 11, struct log_test_nofuse)
 #define VCU_SET_LOG_OBJECT	_IOW('v', 12, struct log_test_nofuse)
 #define VCU_GET_LOG_OBJECT_V419	_IOW('v', 11, char[LOG_INFO_SIZE])
@@ -248,6 +251,12 @@ struct share_obj {
 	int32_t id;
 	uint32_t len;
 	unsigned char share_buf[SHARE_BUF_SIZE];
+};
+
+struct share_obj_64 {
+	int32_t id;
+	uint32_t len;
+	unsigned char share_buf[SHARE_BUF_SIZE_64];
 };
 
 struct log_test_nofuse {
