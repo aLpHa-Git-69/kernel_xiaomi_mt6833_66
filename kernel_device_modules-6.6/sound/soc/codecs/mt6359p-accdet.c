@@ -122,6 +122,7 @@ struct mt63xx_accdet_data {
 	u32 moisture_eint_offset;
 };
 static struct mt63xx_accdet_data *accdet;
+static bool accdet_bound;
 
 static struct head_dts_data accdet_dts;
 struct pwm_deb_settings *cust_pwm_deb;
@@ -3062,7 +3063,7 @@ int mt6359p_accdet_init(struct snd_soc_component *component,
 {
 	int ret;
 
-	if (!accdet)
+	if (!smp_load_acquire(&accdet_bound))
 		return -EPROBE_DEFER;
 
 	/* Enable Headset and 4 Buttons Jack detection */
@@ -3349,6 +3350,7 @@ err_chrdevregion:
 
 static int accdet_remove(struct platform_device *pdev)
 {
+	WRITE_ONCE(accdet_bound, false);
 	destroy_workqueue(accdet->eint_workqueue);
 	destroy_workqueue(accdet->dis_micbias_workqueue);
 	destroy_workqueue(accdet->accdet_workqueue);
@@ -3382,6 +3384,8 @@ static int accdet_probe(struct platform_device *pdev)
 
 	if (ret)
 		accdet = NULL;
+	else
+		smp_store_release(&accdet_bound, true);
 	return ret;
 }
 
