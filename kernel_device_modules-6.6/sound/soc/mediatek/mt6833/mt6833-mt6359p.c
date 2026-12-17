@@ -336,6 +336,7 @@ static int mt6833_mt6359_init(struct snd_soc_pcm_runtime *rtd)
 		snd_soc_rtdcom_lookup(rtd, CODEC_MT6359_NAME);
 	struct snd_soc_dapm_context *dapm = &rtd->card->dapm;
 	struct mt6359_codec_ops ops;
+	int ret;
 
 	/* set dc component callback function for codec */
 	ops.enable_dc_compensation = mt6833_enable_dc_compensation;
@@ -356,7 +357,9 @@ static int mt6833_mt6359_init(struct snd_soc_pcm_runtime *rtd)
 	/* disable ext amp connection */
 	snd_soc_dapm_disable_pin(dapm, EXT_SPK_AMP_W_NAME);
 #if IS_ENABLED(CONFIG_SND_SOC_MT6359P_ACCDET)
-	mt6359p_accdet_init(codec_component, rtd->card);
+	ret = mt6359p_accdet_init(codec_component, rtd->card);
+	if (ret == -EPROBE_DEFER)
+		return ret;
 #endif
 	return 0;
 }

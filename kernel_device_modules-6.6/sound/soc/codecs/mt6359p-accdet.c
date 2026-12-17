@@ -3062,6 +3062,9 @@ int mt6359p_accdet_init(struct snd_soc_component *component,
 {
 	int ret;
 
+	if (!accdet)
+		return -EPROBE_DEFER;
+
 	/* Enable Headset and 4 Buttons Jack detection */
 	ret = snd_soc_card_jack_new(card,
 				    "Headset Jack",
@@ -3086,7 +3089,7 @@ int mt6359p_accdet_init(struct snd_soc_component *component,
 }
 EXPORT_SYMBOL_GPL(mt6359p_accdet_init);
 
-static int accdet_probe(struct platform_device *pdev)
+static int accdet_do_probe(struct platform_device *pdev)
 {
 	int ret = 0;
 	struct resource *res;
@@ -3372,6 +3375,15 @@ static const struct file_operations accdet_fops = {
 	.owner = THIS_MODULE,
 	.unlocked_ioctl = mt_accdet_unlocked_ioctl,
 };
+
+static int accdet_probe(struct platform_device *pdev)
+{
+	int ret = accdet_do_probe(pdev);
+
+	if (ret)
+		accdet = NULL;
+	return ret;
+}
 
 static struct platform_driver accdet_driver = {
 	.probe = accdet_probe,
