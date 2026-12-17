@@ -3382,9 +3382,7 @@ static int accdet_probe(struct platform_device *pdev)
 {
 	int ret = accdet_do_probe(pdev);
 
-	if (ret)
-		accdet = NULL;
-	else
+	if (!ret)
 		smp_store_release(&accdet_bound, true);
 	return ret;
 }
