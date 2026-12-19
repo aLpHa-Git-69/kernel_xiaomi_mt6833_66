@@ -389,9 +389,6 @@ static int aw87559_probe(struct i2c_client *client)
 	if (ret)
 		return ret;
 	i2c_set_clientdata(client, amp);
-	ret = devm_device_add_groups(&client->dev, aw87559_groups);
-	if (ret)
-		return ret;
 	mutex_lock(&aw87559_lock);
 	if (aw87559_amp) {
 		mutex_unlock(&aw87559_lock);
@@ -440,6 +437,7 @@ static struct i2c_driver aw87559_driver = {
 	.driver = {
 		.name = "camellia-aw87559",
 		.of_match_table = aw87559_of_match,
+		.dev_groups = aw87559_groups,
 	},
 	.probe = aw87559_probe,
 	.remove = aw87559_remove,
