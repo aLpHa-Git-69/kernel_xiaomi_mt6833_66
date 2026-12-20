@@ -779,6 +779,7 @@
 
 &mmc1 {
 	cd-gpios = <&pio 4 GPIO_ACTIVE_HIGH>;
+	ocr-voltage = <0x001f0000>;
 };
 
 &mmc1_pins_default {
