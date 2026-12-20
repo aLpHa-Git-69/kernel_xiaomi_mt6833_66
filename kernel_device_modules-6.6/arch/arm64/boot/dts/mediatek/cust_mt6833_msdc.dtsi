@@ -41,15 +41,10 @@
 	pinctrl-0 = <&mmc1_pins_default>;
 	pinctrl-1 = <&mmc1_pins_uhs>;
 	pinctrl-2 = <&mmc1_pins_pull_down>;
-	bus-width = <4>;
+	bus-width = <1>;
 	max-frequency = <200000000>;
 	ocr-voltage = <0x00030000>;
 	cap-sd-highspeed;
-	sd-uhs-sdr12;
-	sd-uhs-sdr25;
-	sd-uhs-sdr50;
-	sd-uhs-sdr104;
-	sd-uhs-ddr50;
 	sdcard-aggressive-pm;
 	cd-debounce-delay-ms = <0>;
 	cd-gpios = <&pio 4 GPIO_ACTIVE_LOW>;

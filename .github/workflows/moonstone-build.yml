@@ -3,7 +3,7 @@ name: Build Moonstone 6.6 SukiSU
 on:
   workflow_dispatch:
   push:
-    branches: [moonstone]
+    branches: [moonstone, moonstone-sd-1bit]
     paths:
       - '**/*.c'
       - '**/*.h'
@@ -143,14 +143,14 @@ jobs:
           python3 camellia/tools/pack-ak3.py --sukisu-only camellia/ak3/anykernel-sukisu.sh \
             --banner camellia/ak3/banner \
             "out/template/$AK3_ZIP" out/payload \
-            "out/dist/Moonstone-6.6-SukiSU-DirectFlash-${GITHUB_SHA:0:8}.zip"
+            "out/dist/Moonstone-6.6-SukiSU-SD1Bit-DirectFlash-${GITHUB_SHA:0:8}.zip"
           {
-            echo "### Moonstone 6.6 SukiSU DirectFlash"
+            echo "### Moonstone 6.6 SukiSU DirectFlash (1-bit microSD bypass)"
             echo "Source: $GITHUB_SHA"
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: Moonstone-6.6-SukiSU-DirectFlash
+          name: Moonstone-6.6-SukiSU-SD1Bit-DirectFlash
           path: out/dist/*
           if-no-files-found: error
           compression-level: 0
