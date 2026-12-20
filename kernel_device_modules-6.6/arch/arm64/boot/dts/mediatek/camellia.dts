@@ -14,6 +14,7 @@
  */
 /dts-v1/;
 /plugin/;
+#include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/interrupt-controller/irq.h>
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 #ifndef CONFIG_FPGA_EARLY_PORTING
@@ -776,11 +777,18 @@
 	};
 };
 
+&mmc1 {
+	cd-gpios = <&pio 4 GPIO_ACTIVE_HIGH>;
+};
+
 &mmc1_pins_default {
 	pins_cmd_dat {
 		drive-strength = <3>;
 	};
 	pins_clk {
 		drive-strength = <3>;
+	};
+	pins_insert {
+		pinmux = <PINMUX_GPIO4__FUNC_GPIO4>;
 	};
 };
