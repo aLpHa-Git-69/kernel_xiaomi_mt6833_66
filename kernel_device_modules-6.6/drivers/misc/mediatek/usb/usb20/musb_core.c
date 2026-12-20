@@ -2522,7 +2522,13 @@ int musb_init_controller(struct device *dev, int nIrq, void __iomem *ctrl)
 	/* host side needs more setup */
 	hcd = musb_to_hcd(musb);
 	otg_set_host(musb->xceiv->otg, &hcd->self);
-	hcd->self.otg_port = 1;
+	/*
+	 * Do not advertise a legacy micro-USB HNP otg_port on Type-C dual-role
+	 * hardware. Role switching is handled by TCPC; setting otg_port = 1
+	 * makes usbcore send SET_FEATURE(USB_DEVICE_B_HNP_ENABLE) to connected
+	 * Android phones, which stall it (-EPIPE) and abort enumeration.
+	 */
+	hcd->self.otg_port = 0;
 	musb->xceiv->otg->host = &hcd->self;
 	hcd->power_budget = 2 * (plat->power ? : 250);
 	hcd->self.uses_pio_for_control = 1;
