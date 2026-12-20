@@ -4637,6 +4637,17 @@ skip_hwcq:
 	spin_lock_init(&host->log_lock);
 #endif
 
+	if (host->id == MSDC_EMMC || host->id == MSDC_SD) {
+		const char *alias = (host->id == MSDC_EMMC) ?
+			"bootdevice" : "externdevice";
+		ret = device_rename(&pdev->dev, alias);
+		if (ret)
+			dev_info(&pdev->dev, "failed to rename to %s: %d\n",
+				 alias, ret);
+		else
+			pdev->name = dev_name(&pdev->dev);
+	}
+
 	spin_lock_init(&host->err_info_lock);
 	ret = devm_request_threaded_irq(&pdev->dev, host->irq, msdc_irq, msdc_thread_irq,
 					IRQF_TRIGGER_NONE, pdev->name, host);
