@@ -167,6 +167,8 @@ int xiaomitouch_register_modedata(struct xiaomi_touch_interface *data)
 	touch_data->getModeCurValue = data->getModeCurValue;
 	touch_data->palm_sensor_read = data->palm_sensor_read;
 	touch_data->palm_sensor_write = data->palm_sensor_write;
+	touch_data->gesture_set = data->gesture_set;
+	touch_data->glove_set = data->glove_set;
 	touch_data->p_sensor_read = data->p_sensor_read;
 	touch_data->p_sensor_write = data->p_sensor_write;
 	touch_data->panel_vendor_read = data->panel_vendor_read;
@@ -196,6 +198,8 @@ void xiaomitouch_unregister_modedata(struct xiaomi_touch_interface *data)
 	touch_data->getModeCurValue = NULL;
 	touch_data->palm_sensor_read = NULL;
 	touch_data->palm_sensor_write = NULL;
+	touch_data->gesture_set = NULL;
+	touch_data->glove_set = NULL;
 	touch_data->p_sensor_read = NULL;
 	touch_data->p_sensor_write = NULL;
 	touch_data->panel_vendor_read = NULL;
@@ -488,6 +492,8 @@ static int xiaomi_touch_probe(struct platform_device *pdev)
 
 	pr_info("%s over\n", __func__);
 
+	oplus_touch_init();
+
 	return ret;
 
 sys_group_err:
@@ -508,6 +514,7 @@ parse_dt_err:
 
 static int xiaomi_touch_remove(struct platform_device *pdev)
 {
+	oplus_touch_exit();
 	device_destroy(xiaomi_touch_dev.class, 0);
 	class_destroy(xiaomi_touch_dev.class);
 	misc_deregister(&xiaomi_touch_dev.misc_dev);
@@ -543,6 +550,57 @@ static void __exit xiaomi_touch_exit(void)
 
 subsys_initcall(xiaomi_touch_init);
 module_exit(xiaomi_touch_exit);
+
+int xiaomi_touch_set_mode(int mode, int value)
+{
+	int ret = -ENODEV;
+
+	mutex_lock(&xiaomi_touch_dev.mutex);
+	if (touch_pdata && touch_pdata->touch_data &&
+	    touch_pdata->touch_data->setModeValue)
+		ret = touch_pdata->touch_data->setModeValue(mode, value);
+	mutex_unlock(&xiaomi_touch_dev.mutex);
+	return ret;
+}
+
+int xiaomi_touch_set_gesture(int enable)
+{
+	int ret = -ENODEV;
+
+	mutex_lock(&xiaomi_touch_dev.mutex);
+	if (touch_pdata && touch_pdata->touch_data) {
+		if (touch_pdata->touch_data->gesture_set)
+			ret = touch_pdata->touch_data->gesture_set(!!enable);
+		else if (touch_pdata->touch_data->setModeValue)
+			ret = touch_pdata->touch_data->setModeValue(Touch_Doubletap_Mode, !!enable);
+	}
+	mutex_unlock(&xiaomi_touch_dev.mutex);
+	return ret;
+}
+
+int xiaomi_touch_set_glove(int enable)
+{
+	int ret = -ENODEV;
+
+	mutex_lock(&xiaomi_touch_dev.mutex);
+	if (touch_pdata && touch_pdata->touch_data &&
+	    touch_pdata->touch_data->glove_set)
+		ret = touch_pdata->touch_data->glove_set(!!enable);
+	mutex_unlock(&xiaomi_touch_dev.mutex);
+	return ret;
+}
+
+int xiaomi_touch_set_palm(int enable)
+{
+	int ret = -ENODEV;
+
+	mutex_lock(&xiaomi_touch_dev.mutex);
+	if (touch_pdata && touch_pdata->touch_data &&
+	    touch_pdata->touch_data->palm_sensor_write)
+		ret = touch_pdata->touch_data->palm_sensor_write(!!enable);
+	mutex_unlock(&xiaomi_touch_dev.mutex);
+	return ret;
+}
 
 MODULE_DESCRIPTION("Xiaomi touch feature interface (camellia, from 4.14)");
 MODULE_LICENSE("GPL");

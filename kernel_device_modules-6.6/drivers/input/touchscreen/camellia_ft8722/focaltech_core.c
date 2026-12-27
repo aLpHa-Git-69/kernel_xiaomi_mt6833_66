@@ -741,7 +741,7 @@ static int fts_read_touchdata(struct fts_ts_data *data)
 	}
 
 
-	if (data->gesture_mode) {
+	if (data->gesture_suspended) {
 		ret = fts_gesture_readdata(data, buf + FTS_TOUCH_DATA_LEN);
 		if (0 == ret) {
 			FTS_INFO("succuss to get gesture data in irq handler");
@@ -2075,6 +2075,7 @@ static int __maybe_unused fts_ts_suspend(struct device *dev)
 
 	if (ts_data->gesture_mode) {
 		fts_gesture_suspend(ts_data);
+		ts_data->gesture_suspended = true;
 	} else {
 
 		FTS_INFO("make TP enter into sleep mode");
@@ -2124,6 +2125,7 @@ static int __fts_ts_tp_suspend(void)
 #endif
 	if (ts_data->gesture_mode) {
 		fts_gesture_suspend(ts_data);
+		ts_data->gesture_suspended = true;
 	} else {
 		FTS_INFO("make TP enter into sleep mode");
 		ret = fts_write_reg(FTS_REG_POWER_MODE, FTS_REG_POWER_MODE_SLEEP);
@@ -2181,8 +2183,9 @@ static int __maybe_unused fts_ts_resume(struct device *dev)
 	fts_esdcheck_resume();
 #endif
 
-	if (ts_data->gesture_mode) {
+	if (ts_data->gesture_suspended) {
 		fts_gesture_resume(ts_data);
+		ts_data->gesture_suspended = false;
 	} else {
 	}
 
@@ -2217,8 +2220,9 @@ static int __fts_ts_tp_resume(void)
 #if FTS_ESDCHECK_EN
 	fts_esdcheck_resume();
 #endif
-	if (ts_data->gesture_mode) {
+	if (ts_data->gesture_suspended) {
 		fts_gesture_resume(ts_data);
+		ts_data->gesture_suspended = false;
 	} else {
 	}
 	ts_data->suspended = false;
@@ -2372,6 +2376,8 @@ static int fts_set_cur_value(int mode, int value)
 			}
 		} else if (mode == 7) {
 			fts_write_reg(0X9C, xiaomi_touch_interfaces.touch_mode[mode][SET_CUR_VALUE]);
+		} else if (mode == Touch_Doubletap_Mode) {
+			fts_gesture_set_mode(!!value);
 		}
 	} else
 		FTS_INFO("%s,don't support\n", __func__);
@@ -2432,6 +2438,19 @@ static int fts_get_mode_cur_value(int mode)
 	} else
 		FTS_INFO("%s, mode %d don't support\n", __func__, mode);
 
+	return ret;
+}
+
+static int fts_glove_set_mode(int enable)
+{
+	struct fts_ts_data *ts_data = fts_data;
+	int ret;
+
+	if (!ts_data)
+		return -ENODEV;
+	ret = fts_write_reg(FTS_REG_GLOVE_MODE_EN, enable ? 1 : 0);
+	if (!ret)
+		ts_data->glove_mode = !!enable;
 	return ret;
 }
 
@@ -2561,12 +2580,15 @@ static int fts_ts_probe(struct spi_device *spi)
 #ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
 	memset(&xiaomi_touch_interfaces, 0x00, sizeof(struct xiaomi_touch_interface));
 	xiaomi_touch_interfaces.palm_sensor_write = fts_palm_sensor_write;
+	xiaomi_touch_interfaces.gesture_set = fts_gesture_set_mode;
+	xiaomi_touch_interfaces.glove_set = fts_glove_set_mode;
 	xiaomi_touch_interfaces.setModeValue = fts_set_cur_value;
 	xiaomi_touch_interfaces.getModeValue = fts_get_mode_value;
 	xiaomi_touch_interfaces.getModeAll = fts_get_mode_all;
 	xiaomi_touch_interfaces.resetMode = fts_reset_mode;
 	xiaomi_touch_interfaces.getModeCurValue = fts_get_mode_cur_value;
 	xiaomitouch_register_modedata(&xiaomi_touch_interfaces);
+	oplus_touch_set_tp_info("FT8722", "FOCALTECH");
 	fts_init_touchmode_data();
 #endif
 

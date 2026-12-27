@@ -77,6 +77,7 @@ static char tp_version_info[128] = "";
 /*BSP.Touch - 2020.11.13 - add for hw_info end*/
 bool nvt_gesture_flag;
 EXPORT_SYMBOL_GPL(nvt_gesture_flag);
+static bool nvt_gesture_suspended;
 #if BOOT_UPDATE_FIRMWARE
 static struct workqueue_struct *nvt_fwu_wq;
 extern void Boot_Update_Firmware(struct work_struct *work);
@@ -1128,6 +1129,9 @@ void nvt_ts_wakeup_gesture_report(uint8_t gesture_id, uint8_t *data)
 	uint32_t keycode = 0;
 	uint8_t func_type = data[2];
 	uint8_t func_id = data[3];
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+	int oplus_type = OPLUS_GESTURE_NONE;
+#endif
 
 	/* support fw specifal data protocol */
 	if ((gesture_id == DATA_PROTOCOL) && (func_type == FUNCPAGE_GESTURE)) {
@@ -1147,14 +1151,23 @@ void nvt_ts_wakeup_gesture_report(uint8_t gesture_id, uint8_t *data)
 		case GESTURE_WORD_W:
 			NVT_LOG("Gesture : Word-W.\n");
 			keycode = gesture_key_array[1];
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+			oplus_type = OPLUS_GESTURE_W;
+#endif
 			break;
 		case GESTURE_WORD_V:
 			NVT_LOG("Gesture : Word-V.\n");
 			keycode = gesture_key_array[2];
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+			oplus_type = OPLUS_GESTURE_UP_VEE;
+#endif
 			break;
 		case GESTURE_DOUBLE_CLICK:
 			NVT_LOG("Gesture : Double Click.\n");
 			keycode = gesture_key_array[3];
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+			oplus_type = OPLUS_GESTURE_DOUBLE_TAP;
+#endif
 			break;
 		case GESTURE_WORD_Z:
 			NVT_LOG("Gesture : Word-Z.\n");
@@ -1163,10 +1176,16 @@ void nvt_ts_wakeup_gesture_report(uint8_t gesture_id, uint8_t *data)
 		case GESTURE_WORD_M:
 			NVT_LOG("Gesture : Word-M.\n");
 			keycode = gesture_key_array[5];
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+			oplus_type = OPLUS_GESTURE_M;
+#endif
 			break;
 		case GESTURE_WORD_O:
 			NVT_LOG("Gesture : Word-O.\n");
 			keycode = gesture_key_array[6];
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+			oplus_type = OPLUS_GESTURE_CIRCLE;
+#endif
 			break;
 		case GESTURE_WORD_e:
 			NVT_LOG("Gesture : Word-e.\n");
@@ -1179,23 +1198,40 @@ void nvt_ts_wakeup_gesture_report(uint8_t gesture_id, uint8_t *data)
 		case GESTURE_SLIDE_UP:
 			NVT_LOG("Gesture : Slide UP.\n");
 			keycode = gesture_key_array[9];
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+			oplus_type = OPLUS_GESTURE_DOWN_TO_UP;
+#endif
 			break;
 		case GESTURE_SLIDE_DOWN:
 			NVT_LOG("Gesture : Slide DOWN.\n");
 			keycode = gesture_key_array[10];
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+			oplus_type = OPLUS_GESTURE_UP_TO_DOWN;
+#endif
 			break;
 		case GESTURE_SLIDE_LEFT:
 			NVT_LOG("Gesture : Slide LEFT.\n");
 			keycode = gesture_key_array[11];
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+			oplus_type = OPLUS_GESTURE_RIGHT_TO_LEFT;
+#endif
 			break;
 		case GESTURE_SLIDE_RIGHT:
 			NVT_LOG("Gesture : Slide RIGHT.\n");
 			keycode = gesture_key_array[12];
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+			oplus_type = OPLUS_GESTURE_LEFT_TO_RIGHT;
+#endif
 			break;
 		default:
 			break;
 	}
 
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+	if (oplus_type != OPLUS_GESTURE_NONE &&
+	    oplus_touch_report_gesture(ts->input_dev, oplus_type, NULL, 0, false))
+		return;
+#endif
 	if (keycode > 0) {
 		input_report_key(ts->input_dev, keycode, 1);
 		input_sync(ts->input_dev);
@@ -1730,6 +1766,13 @@ out:
 }
 
 #if WAKEUP_GESTURE
+static int nvt_gesture_set_mode(int enable)
+{
+	nvt_gesture_flag = !!enable;
+	NVT_LOG("gesture_mode set to %d\n", nvt_gesture_flag);
+	return 0;
+}
+
 int nvt_gesture_switch(struct input_dev *dev, unsigned int type, unsigned int code, int value)
 {
 	if (type == EV_SYN && code == SYN_CONFIG) {
@@ -1793,6 +1836,8 @@ static int nvt_set_cur_value(int mode, int value)
 		} else if (mode == 7) {
 			NVT_LOG("choose mode 7 er_range\n");
 			nvt_set_er_range_switch(xiaomi_touch_interfaces.touch_mode[mode][SET_CUR_VALUE]);
+		} else if (mode == Touch_Doubletap_Mode) {
+			nvt_gesture_flag = !!value;
 		} else
 			NVT_LOG("don't support\n");
 	} else
@@ -2229,6 +2274,7 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 	for (retry = 0; retry < (sizeof(gesture_key_array) / sizeof(gesture_key_array[0])); retry++) {
 		input_set_capability(ts->input_dev, EV_KEY, gesture_key_array[retry]);
 	}
+	input_set_capability(ts->input_dev, EV_KEY, KEY_F4);
 	ts->input_dev->event = nvt_gesture_switch;
 #endif
 	input_set_capability(ts->input_dev, EV_KEY, 523);
@@ -2377,11 +2423,13 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 	xiaomi_touch_interfaces.palm_sensor_write = nvt_palm_sensor_write;
 	NVT_LOG("xiaomitouch_register_modedata:xinabo:start!");
 	xiaomi_touch_interfaces.setModeValue = nvt_set_cur_value;
+	xiaomi_touch_interfaces.gesture_set = nvt_gesture_set_mode;
 	xiaomi_touch_interfaces.getModeValue = nvt_get_mode_value;
 	xiaomi_touch_interfaces.getModeAll = nvt_get_mode_all;
 	xiaomi_touch_interfaces.resetMode = nvt_reset_Mode;
 	xiaomi_touch_interfaces.getModeCurValue = nvt_get_mode_cur_value;
 	xiaomitouch_register_modedata(&xiaomi_touch_interfaces);
+	oplus_touch_set_tp_info("NT36672C", "NOVATEK");
 	nvt_init_touchmode_data();
 	#endif
 	nvt_irq_enable(true);
@@ -2664,17 +2712,18 @@ static int32_t nvt_ts_suspend(struct device *dev)
 	bTouchIsAwake = 0;
 
 #if WAKEUP_GESTURE
-	//---write command to enter "wakeup gesture mode"---
 	if (nvt_gesture_flag == true) {
 		buf[0] = EVENT_MAP_HOST_CMD;
 		buf[1] = 0x13;
 		CTP_SPI_WRITE(ts->client, buf, 2);
 		enable_irq_wake(ts->client->irq);
+		nvt_gesture_suspended = true;
 		NVT_LOG("Enabled touch wakeup gesture\n");
 	} else {
 		buf[0] = EVENT_MAP_HOST_CMD;
 		buf[1] = 0x11;
 		CTP_SPI_WRITE(ts->client, buf, 2);
+		nvt_gesture_suspended = false;
 	}
 
 #else // WAKEUP_GESTURE
@@ -2749,17 +2798,18 @@ int32_t nvt_ts_tp_suspend(void)
 	bTouchIsAwake = 0;
 
 #if WAKEUP_GESTURE
-	//---write command to enter "wakeup gesture mode"---
 	if (nvt_gesture_flag == true) {
 		buf[0] = EVENT_MAP_HOST_CMD;
 		buf[1] = 0x13;
 		CTP_SPI_WRITE(ts->client, buf, 2);
 		enable_irq_wake(ts->client->irq);
+		nvt_gesture_suspended = true;
 		NVT_LOG("Enabled touch wakeup gesture\n");
 	} else {
 		buf[0] = EVENT_MAP_HOST_CMD;
 		buf[1] = 0x11;
 		CTP_SPI_WRITE(ts->client, buf, 2);
+		nvt_gesture_suspended = false;
 	}
 
 #else // WAKEUP_GESTURE
@@ -2830,6 +2880,12 @@ static int32_t nvt_ts_resume(struct device *dev)
 	}
 
 	nvt_irq_enable(true);
+#if WAKEUP_GESTURE
+	if (nvt_gesture_suspended) {
+		disable_irq_wake(ts->client->irq);
+		nvt_gesture_suspended = false;
+	}
+#endif
 
 #if NVT_TOUCH_ESD_PROTECT
 	nvt_esd_check_enable(false);
@@ -2889,6 +2945,12 @@ int32_t nvt_ts_tp_resume(void)
 	}
 
 	nvt_irq_enable(true);
+#if WAKEUP_GESTURE
+	if (nvt_gesture_suspended) {
+		disable_irq_wake(ts->client->irq);
+		nvt_gesture_suspended = false;
+	}
+#endif
 
 #if NVT_TOUCH_ESD_PROTECT
 	nvt_esd_check_enable(false);

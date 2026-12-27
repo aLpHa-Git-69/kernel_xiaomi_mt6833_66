@@ -19,6 +19,7 @@
 #include <linux/wait.h>
 #include <linux/poll.h>
 #include <linux/slab.h>
+#include <linux/input.h>
 
 
 /*CUR,DEFAULT,MIN,MAX*/
@@ -56,6 +57,29 @@ enum MODE_TYPE {
 	Touch_Mode_NUM         = 16,
 };
 
+/* OxygenOS/ColorOS screen-off gesture IDs (matches OplusScreenOffGestureManager) */
+enum oplus_gesture_id {
+	OPLUS_GESTURE_NONE          = 0,
+	OPLUS_GESTURE_DOUBLE_TAP    = 1,
+	OPLUS_GESTURE_UP_VEE        = 2,  /* V */
+	OPLUS_GESTURE_DOWN_VEE      = 3,  /* ^ */
+	OPLUS_GESTURE_LEFT_VEE      = 4,  /* > */
+	OPLUS_GESTURE_RIGHT_VEE     = 5,  /* < */
+	OPLUS_GESTURE_CIRCLE        = 6,  /* O */
+	OPLUS_GESTURE_DOUBLE_SWIP   = 7,  /* || */
+	OPLUS_GESTURE_LEFT_TO_RIGHT = 8,
+	OPLUS_GESTURE_RIGHT_TO_LEFT = 9,
+	OPLUS_GESTURE_UP_TO_DOWN    = 10,
+	OPLUS_GESTURE_DOWN_TO_UP    = 11,
+	OPLUS_GESTURE_M             = 12,
+	OPLUS_GESTURE_W             = 13,
+	OPLUS_GESTURE_SINGLE_TAP    = 16,
+};
+
+struct oplus_tp_point {
+	s16 x, y;
+};
+
 struct xiaomi_touch_interface {
 	int touch_mode[Touch_Mode_NUM][VALUE_TYPE_SIZE];
 	int (*setModeValue)(int Mode, int value);
@@ -68,6 +92,8 @@ struct xiaomi_touch_interface {
 	int (*p_sensor_write)(int on);
 	int (*palm_sensor_read)(void);
 	int (*palm_sensor_write)(int on);
+	int (*gesture_set)(int on);
+	int (*glove_set)(int on);
 	u8 (*panel_vendor_read)(void);
 	u8 (*panel_color_read)(void);
 	u8 (*panel_display_read)(void);
@@ -109,5 +135,18 @@ extern int update_p_sensor_value(int value);
 
 int xiaomitouch_register_modedata(struct xiaomi_touch_interface *data);
 void xiaomitouch_unregister_modedata(struct xiaomi_touch_interface *data);
+
+/* Internal helpers used by oplus_touch.c */
+int xiaomi_touch_set_mode(int mode, int value);
+int xiaomi_touch_set_gesture(int enable);
+int xiaomi_touch_set_glove(int enable);
+int xiaomi_touch_set_palm(int enable);
+
+/* OnePlus/OxygenOS /proc/touchpanel interface (oplus_touch.c) */
+int oplus_touch_init(void);
+void oplus_touch_exit(void);
+int oplus_touch_report_gesture(struct input_dev *dev, int oplus_gesture,
+			       const struct oplus_tp_point *pts, int n, bool cw);
+void oplus_touch_set_tp_info(const char *version, const char *vendor);
 
 #endif

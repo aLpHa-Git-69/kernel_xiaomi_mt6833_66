@@ -33,6 +33,9 @@
 * 1.Included header files
 *****************************************************************************/
 #include "focaltech_core.h"
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+#include "../camellia_xiaomi_touch/xiaomi_touch.h"
+#endif
 
 /******************************************************************************
 * Private constant and macro definitions using #define
@@ -217,32 +220,61 @@ static int fts_create_gesture_sysfs(struct device *dev)
 static void fts_gesture_report(struct input_dev *input_dev, int gesture_id)
 {
 	int gesture;
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+	int oplus_type = OPLUS_GESTURE_NONE;
+	struct oplus_tp_point pts[FTS_GESTURE_POINTS_MAX];
+	int n = 0, i;
+#endif
 
 	FTS_DEBUG("gesture_id:0x%x", gesture_id);
 	switch (gesture_id) {
 	case GESTURE_LEFT:
 		gesture = KEY_GESTURE_LEFT;
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+		oplus_type = OPLUS_GESTURE_RIGHT_TO_LEFT;
+#endif
 		break;
 	case GESTURE_RIGHT:
 		gesture = KEY_GESTURE_RIGHT;
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+		oplus_type = OPLUS_GESTURE_LEFT_TO_RIGHT;
+#endif
 		break;
 	case GESTURE_UP:
 		gesture = KEY_GESTURE_UP;
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+		oplus_type = OPLUS_GESTURE_DOWN_TO_UP;
+#endif
 		break;
 	case GESTURE_DOWN:
 		gesture = KEY_GESTURE_DOWN;
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+		oplus_type = OPLUS_GESTURE_UP_TO_DOWN;
+#endif
 		break;
 	case GESTURE_DOUBLECLICK:
 		gesture = KEY_WAKEUP;
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+		oplus_type = OPLUS_GESTURE_DOUBLE_TAP;
+#endif
 		break;
 	case GESTURE_O:
 		gesture = KEY_GESTURE_O;
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+		oplus_type = OPLUS_GESTURE_CIRCLE;
+#endif
 		break;
 	case GESTURE_W:
 		gesture = KEY_GESTURE_W;
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+		oplus_type = OPLUS_GESTURE_W;
+#endif
 		break;
 	case GESTURE_M:
 		gesture = KEY_GESTURE_M;
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+		oplus_type = OPLUS_GESTURE_M;
+#endif
 		break;
 	case GESTURE_E:
 		gesture = KEY_GESTURE_E;
@@ -255,6 +287,9 @@ static void fts_gesture_report(struct input_dev *input_dev, int gesture_id)
 		break;
 	case GESTURE_V:
 		gesture = KEY_GESTURE_V;
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+		oplus_type = OPLUS_GESTURE_UP_VEE;
+#endif
 		break;
 	case GESTURE_Z:
 		gesture = KEY_GESTURE_Z;
@@ -266,6 +301,19 @@ static void fts_gesture_report(struct input_dev *input_dev, int gesture_id)
 		gesture = -1;
 		break;
 	}
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+	if (oplus_type != OPLUS_GESTURE_NONE) {
+		int pnum = min_t(int, fts_gesture_data.point_num, FTS_GESTURE_POINTS_MAX);
+
+		for (i = 0; i < pnum; i++) {
+			pts[n].x = (s16)fts_gesture_data.coordinate_x[i];
+			pts[n].y = (s16)fts_gesture_data.coordinate_y[i];
+			n++;
+		}
+		if (oplus_touch_report_gesture(input_dev, oplus_type, pts, n, false))
+			return;
+	}
+#endif
 	/* report event key */
 	if (gesture != -1) {
 		FTS_DEBUG("Gesture Code=%d", gesture);
@@ -299,7 +347,7 @@ int fts_gesture_readdata(struct fts_ts_data *ts_data, u8 *data)
 	struct input_dev *input_dev = ts_data->input_dev;
 	struct fts_gesture_st *gesture = &fts_gesture_data;
 
-	if (!ts_data->suspended || !ts_data->gesture_mode) {
+	if (!ts_data->suspended || !ts_data->gesture_suspended) {
 		return 1;
 	}
 
@@ -340,7 +388,7 @@ int fts_gesture_readdata(struct fts_ts_data *ts_data, u8 *data)
 
 void fts_gesture_recovery(struct fts_ts_data *ts_data)
 {
-	if (ts_data->gesture_mode && ts_data->suspended) {
+	if (ts_data->gesture_suspended && ts_data->suspended) {
 		FTS_DEBUG("gesture recovery...");
 		fts_write_reg(0xD1, 0xFF);
 		fts_write_reg(0xD2, 0xFF);
@@ -418,6 +466,22 @@ int fts_gesture_resume(struct fts_ts_data *ts_data)
 	FTS_FUNC_EXIT();
 	return 0;
 }
+int fts_gesture_set_mode(int enable)
+{
+	struct fts_ts_data *ts_data = fts_data;
+
+	if (!ts_data || !ts_data->input_dev)
+		return -ENODEV;
+
+	mutex_lock(&ts_data->input_dev->mutex);
+	ts_data->gesture_mode = enable ? ENABLE : DISABLE;
+	fts_gesture_flag = !!enable;
+	mutex_unlock(&ts_data->input_dev->mutex);
+	FTS_INFO("gesture_mode set to %d", ts_data->gesture_mode);
+	return 0;
+}
+EXPORT_SYMBOL_GPL(fts_gesture_set_mode);
+
 int fts_gesture_switch(struct input_dev *dev, unsigned int type, unsigned int code, int value)
 {
 	struct fts_ts_data *ts_data = fts_data;
@@ -458,6 +522,7 @@ int fts_gesture_init(struct fts_ts_data *ts_data)
 	input_set_capability(input_dev, EV_KEY, KEY_GESTURE_Z);
 	input_set_capability(input_dev, EV_KEY, KEY_GESTURE_C);
 	input_set_capability(input_dev, EV_KEY, KEY_WAKEUP);
+	input_set_capability(input_dev, EV_KEY, KEY_F4);
 
 	__set_bit(KEY_GESTURE_RIGHT, input_dev->keybit);
 	__set_bit(KEY_GESTURE_LEFT, input_dev->keybit);

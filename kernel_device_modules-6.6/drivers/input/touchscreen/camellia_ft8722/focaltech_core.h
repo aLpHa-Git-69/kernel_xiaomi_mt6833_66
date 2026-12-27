@@ -218,6 +218,7 @@ struct fts_ts_data {
 	bool cover_mode;
 	bool charger_mode;
 	bool gesture_mode;	  /* gesture enable or disable, default: disable */
+	bool gesture_suspended;	  /* paired with fts_gesture_suspend()/resume() */
 	u8 edge_mode;
 	bool prc_mode;
 	bool palm_sensor_changed;
@@ -278,6 +279,7 @@ void fts_gesture_recovery(struct fts_ts_data *ts_data);
 int fts_gesture_readdata(struct fts_ts_data *ts_data, u8 *data);
 int fts_gesture_suspend(struct fts_ts_data *ts_data);
 int fts_gesture_resume(struct fts_ts_data *ts_data);
+int fts_gesture_set_mode(int enable);
 
 /* Apk and functions */
 int fts_create_apk_debug_channel(struct fts_ts_data *);
