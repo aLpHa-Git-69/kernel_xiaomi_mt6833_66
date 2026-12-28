@@ -139,7 +139,8 @@ static void fts_single_tap_work_fn(struct work_struct *work)
 		return;
 
 	if (!ts_data || !ts_data->input_dev ||
-	    !ts_data->suspended || !ts_data->gesture_raw_mode)
+	    !((ts_data->suspended && ts_data->gesture_raw_mode) ||
+	      oplus_touch_want_singletap()))
 		return;
 	if (!oplus_touch_want_singletap())
 		return;
@@ -282,7 +283,10 @@ void fts_gesture_process_points(struct fts_ts_data *ts_data)
 	struct oplus_tp_point cur[2] = { { -1, -1 }, { -1, -1 } };
 	int i, active = 0;
 
-	if (!ts_data->suspended || !ts_data->gesture_raw_mode)
+	bool in_raw_suspend = ts_data->suspended && ts_data->gesture_raw_mode;
+	bool in_aod = oplus_touch_want_singletap();
+
+	if (!in_raw_suspend && !in_aod)
 		return;
 
 	for (i = 0; i < ts_data->touch_point; i++) {

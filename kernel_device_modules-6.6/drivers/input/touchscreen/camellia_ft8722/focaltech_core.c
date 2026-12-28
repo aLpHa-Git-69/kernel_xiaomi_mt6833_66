@@ -870,9 +870,15 @@ static void fts_irq_read_report(void)
 
 	ret = fts_read_parse_touchdata(ts_data);
 	if (ret == 0) {
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+		if (ts_data->gesture_raw_mode || oplus_touch_want_singletap()) {
+			fts_gesture_process_points(ts_data);
+		} else {
+#else
 		if (ts_data->gesture_raw_mode) {
 			fts_gesture_process_points(ts_data);
 		} else {
+#endif
 			mutex_lock(&ts_data->report_mutex);
 #if FTS_MT_PROTOCOL_B_EN
 			fts_input_report_b(ts_data);
