@@ -718,12 +718,16 @@ static int ft_panel_ata_check(struct drm_panel *panel)
 	return 1;
 }
 
+static unsigned int ft_last_bl_level = 128;
+
 static int ft_tianma_setbacklight_cmdq(void *dsi, dcs_write_gce cb, void *handle,
 				 unsigned int level)
 {
 
 	if (level > 255)
 		level = 255;
+	if (level > 0)
+		ft_last_bl_level = level;
 	pr_debug("%s backlight = -%d\n", __func__, level);
 	bl_tb0[1] = (u8)level;
 #if 0
@@ -863,9 +867,48 @@ static int ft_panel_ext_reset(struct drm_panel *panel, int on)
 	return 0;
 }
 
+static int ft_tianma_doze_enable(struct drm_panel *panel,
+		void *dsi_drv, dcs_write_gce cb, void *handle)
+{
+	static char bl_dim[] = {0x51, 0x16}; /* ~8.6% dim backlight for LCD AOD */
+
+	if (!cb)
+		return -1;
+	cb(dsi_drv, handle, bl_dim, ARRAY_SIZE(bl_dim));
+	return 0;
+}
+
+static int ft_tianma_doze_disable(struct drm_panel *panel,
+		void *dsi_drv, dcs_write_gce cb, void *handle)
+{
+	static char bl_restore[] = {0x51, 0x80};
+
+	bl_restore[1] = (char)ft_last_bl_level;
+	if (!cb)
+		return -1;
+	cb(dsi_drv, handle, bl_restore, ARRAY_SIZE(bl_restore));
+	return 0;
+}
+
+static int ft_tianma_set_aod_light_mode(void *dsi_drv,
+		dcs_write_gce cb, void *handle, unsigned int mode)
+{
+	/* mode 0 = high AOD brightness, mode 1 = low AOD brightness */
+	static char bl_aod[] = {0x51, 0x10};
+
+	bl_aod[1] = mode ? 0x10 : 0x24;
+	if (!cb)
+		return -1;
+	cb(dsi_drv, handle, bl_aod, ARRAY_SIZE(bl_aod));
+	return 0;
+}
+
 static struct mtk_panel_funcs ext_funcs = {
 	.reset = ft_panel_ext_reset,
 	.set_backlight_cmdq = ft_tianma_setbacklight_cmdq,
+	.set_aod_light_mode = ft_tianma_set_aod_light_mode,
+	.doze_enable = ft_tianma_doze_enable,
+	.doze_disable = ft_tianma_doze_disable,
 	.ext_param_set = ft_mtk_panel_ext_param_set,
 	.ext_param_get = ft_mtk_panel_ext_param_get,
 	.mode_switch = mode_switch,

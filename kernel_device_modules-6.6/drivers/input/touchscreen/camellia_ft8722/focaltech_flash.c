@@ -1018,7 +1018,7 @@ void fts_fwresume_work(void)
 	FTS_INFO("call.");
 	if (!fts_entry_get())
 		return;
-	if (fwupgrade)
+	if (fwupgrade && !fts_data->gesture_raw_mode)
 		queue_work(fts_data->ts_workqueue, &fts_data->fwres_work);
 	fts_entry_put();
 }
