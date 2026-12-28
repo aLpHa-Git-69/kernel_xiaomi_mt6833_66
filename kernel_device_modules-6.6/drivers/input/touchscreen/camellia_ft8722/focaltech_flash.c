@@ -914,7 +914,8 @@ static int fts_fw_resume(bool need_reset, enum FW_TYPE fw_type)
 	}
 
 	if ((fw_type == FW_GESTURE) ||
-		((fw_type == FW_AUTO) && upg->ts_data->gesture_mode && upg->ts_data->suspended)) {
+		((fw_type == FW_AUTO) && upg->ts_data->gesture_mode &&
+		 upg->ts_data->suspended && !upg->ts_data->gesture_raw_mode)) {
 		/*Need download gesture firmware*/
 		if (fwlen <= (upg->setting_nf->app2_offset * 2)) {
 			FTS_INFO("not support gesture-app");

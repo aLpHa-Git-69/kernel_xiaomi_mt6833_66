@@ -19,6 +19,7 @@
 #include <linux/fs.h>
 #include <linux/input.h>
 #include <linux/jiffies.h>
+#include <linux/moduleparam.h>
 #include <linux/mutex.h>
 #include <linux/proc_fs.h>
 #include <linux/seq_file.h>
@@ -30,10 +31,29 @@
 
 #include "xiaomi_touch.h"
 
-/* Native hardware gestures supported by camellia FT8722 / NT36672C firmware */
+/*
+ * Keep normal FT8722 firmware alive during screen-off suspend to recognize
+ * drawn gestures (V ^ < > O || M W and swipes) in-kernel. Set to 0 to fall
+ * back to Xiaomi's double-tap-only FW_GESTURE binary.
+ */
+static bool drawn_gestures = true;
+module_param(drawn_gestures, bool, 0644);
+MODULE_PARM_DESC(drawn_gestures, "recognize drawn screen-off gestures in-kernel");
+
+bool oplus_touch_drawn_enabled(void)
+{
+	return READ_ONCE(drawn_gestures);
+}
+EXPORT_SYMBOL_GPL(oplus_touch_drawn_enabled);
+
+/* All OxygenOS drawn screen-off gestures (2..13) */
 #define OPLUS_DRAW_MASK ( \
 	BIT(OPLUS_GESTURE_UP_VEE) | \
+	BIT(OPLUS_GESTURE_DOWN_VEE) | \
+	BIT(OPLUS_GESTURE_LEFT_VEE) | \
+	BIT(OPLUS_GESTURE_RIGHT_VEE) | \
 	BIT(OPLUS_GESTURE_CIRCLE) | \
+	BIT(OPLUS_GESTURE_DOUBLE_SWIP) | \
 	BIT(OPLUS_GESTURE_LEFT_TO_RIGHT) | \
 	BIT(OPLUS_GESTURE_RIGHT_TO_LEFT) | \
 	BIT(OPLUS_GESTURE_UP_TO_DOWN) | \
@@ -175,7 +195,8 @@ static void apply_gestures(void)
 		want_ic = master && !blocked;
 	else
 		want_ic = master && !blocked &&
-			  (br.dtap_wanted || !!(bits & OPLUS_DRAW_MASK));
+			  (br.dtap_wanted || READ_ONCE(drawn_gestures) ||
+			   !!(bits & OPLUS_DRAW_MASK));
 
 	xiaomi_touch_set_gesture(want_ic ? 1 : 0);
 	pr_info("gestures: master=%d blocked=%d indep_set=%d indep=0x%x dtap=%d -> ic=%d\n",
@@ -380,7 +401,12 @@ int oplus_touch_report_gesture(struct input_dev *dev, int oplus_gesture,
 	} else if (oplus_gesture == OPLUS_GESTURE_DOUBLE_TAP) {
 		allowed = dtap_wanted;
 	} else {
-		allowed = !!(bits & BIT(oplus_gesture));
+		/*
+		 * OxygenOS 16 OplusGestureUI only writes BIT(DOUBLE_TAP) (or BIT(16)
+		 * on AOD) to node 21 and filters drawn gestures in userspace against
+		 * blackactionDatebase.db, so allow drawn gestures whenever master is on.
+		 */
+		allowed = !!(OPLUS_DRAW_MASK & BIT(oplus_gesture));
 	}
 
 	if (!allowed) {

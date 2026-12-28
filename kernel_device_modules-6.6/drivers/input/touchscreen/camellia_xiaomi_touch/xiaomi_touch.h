@@ -142,9 +142,11 @@ int xiaomi_touch_set_gesture(int enable);
 int xiaomi_touch_set_glove(int enable);
 int xiaomi_touch_set_palm(int enable);
 
-/* OnePlus/OxygenOS /proc/touchpanel interface (oplus_touch.c) */
+/* OnePlus/OxygenOS /proc/touchpanel interface (oplus_touch.c & oplus_shape.c) */
 int oplus_touch_init(void);
 void oplus_touch_exit(void);
+bool oplus_touch_drawn_enabled(void);
+int oplus_touch_shape(const struct oplus_tp_point *p, int n, bool *cw);
 int oplus_touch_report_gesture(struct input_dev *dev, int oplus_gesture,
 			       const struct oplus_tp_point *pts, int n, bool cw);
 void oplus_touch_set_tp_info(const char *version, const char *vendor);

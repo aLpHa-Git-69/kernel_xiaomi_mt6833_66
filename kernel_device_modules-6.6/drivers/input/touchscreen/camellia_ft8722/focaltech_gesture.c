@@ -100,6 +100,179 @@ struct fts_gesture_st {
 *****************************************************************************/
 static struct fts_gesture_st fts_gesture_data;
 
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+#define FTS_REC_MAX		255
+#define FTS_REC_STEP_SQ		(16 * 16)
+#define FTS_DTAP_MAX_MS		500
+#define FTS_DTAP_MAX_DIST_SQ	(200 * 200)
+#define FTS_TAP_MAX_SIZE	160
+#define FTS_TAP_MAX_MS		350
+
+static struct {
+	struct oplus_tp_point pt[FTS_REC_MAX][2];
+	int n;
+	int max_fingers;
+	bool active;
+	unsigned long start_j;
+	unsigned long last_tap_j;
+	struct oplus_tp_point last_tap_pt;
+} fts_rec;
+
+static void fts_stroke_reset(bool clear_tap)
+{
+	fts_rec.n = 0;
+	fts_rec.max_fingers = 0;
+	fts_rec.active = false;
+	if (clear_tap)
+		fts_rec.last_tap_j = 0;
+}
+
+static bool fts_both_down(const struct oplus_tp_point *p)
+{
+	return p[1].x >= 0 && p[1].y >= 0;
+}
+
+static void fts_stroke_finish(struct fts_ts_data *ts_data)
+{
+	static struct oplus_tp_point a[FTS_REC_MAX];
+	static struct oplus_tp_point b[FTS_REC_MAX];
+	int n = fts_rec.n;
+	int i, k = 0, two_cnt = 0;
+	int x0, x1, y0, y1, size, type;
+	bool two, cw = false, unused = false;
+	unsigned long dur_ms;
+
+	if (n <= 0) {
+		fts_stroke_reset(false);
+		return;
+	}
+	dur_ms = jiffies_to_msecs(jiffies - fts_rec.start_j);
+
+	for (i = 0; i < n; i++)
+		two_cnt += fts_both_down(fts_rec.pt[i]);
+	two = (two_cnt * 2 > n) && (two_cnt >= 4);
+
+	for (i = 0; i < n; i++) {
+		if (two && !fts_both_down(fts_rec.pt[i]))
+			continue;
+		a[k] = fts_rec.pt[i][0];
+		b[k] = fts_rec.pt[i][1];
+		k++;
+	}
+
+	if (!two && k > 0) {
+		x0 = x1 = a[0].x;
+		y0 = y1 = a[0].y;
+		for (i = 1; i < k; i++) {
+			x0 = min_t(int, x0, a[i].x);
+			x1 = max_t(int, x1, a[i].x);
+			y0 = min_t(int, y0, a[i].y);
+			y1 = max_t(int, y1, a[i].y);
+		}
+		size = max(x1 - x0, y1 - y0);
+
+		/* Double-tap detection on short single-finger taps */
+		if (fts_rec.max_fingers == 1 && size < FTS_TAP_MAX_SIZE &&
+		    dur_ms < FTS_TAP_MAX_MS) {
+			unsigned long now = jiffies;
+			int dx = a[0].x - fts_rec.last_tap_pt.x;
+			int dy = a[0].y - fts_rec.last_tap_pt.y;
+
+			if (fts_rec.last_tap_j &&
+			    time_before(now, fts_rec.last_tap_j + msecs_to_jiffies(FTS_DTAP_MAX_MS)) &&
+			    (dx * dx + dy * dy) <= FTS_DTAP_MAX_DIST_SQ) {
+				FTS_INFO("raw stroke: double tap (%d,%d)", a[0].x, a[0].y);
+				fts_stroke_reset(true);
+				oplus_touch_report_gesture(ts_data->input_dev,
+							   OPLUS_GESTURE_DOUBLE_TAP,
+							   a, 1, false);
+				return;
+			}
+			fts_rec.last_tap_j = now;
+			fts_rec.last_tap_pt = a[0];
+			fts_stroke_reset(false);
+			return;
+		}
+	}
+
+	/* Drawn gesture resets pending single-tap */
+	fts_rec.last_tap_j = 0;
+
+	type = (k >= 4) ? oplus_touch_shape(a, k, &cw) : OPLUS_GESTURE_NONE;
+	if (two) {
+		int tb = oplus_touch_shape(b, k, &unused);
+
+		type = ((type == OPLUS_GESTURE_UP_TO_DOWN || type == OPLUS_GESTURE_DOWN_TO_UP) &&
+			tb == type) ? OPLUS_GESTURE_DOUBLE_SWIP : OPLUS_GESTURE_NONE;
+	}
+
+	FTS_INFO("raw stroke: n=%d k=%d dur=%lums two=%d (%d,%d)->(%d,%d) type=%d cw=%d",
+		 n, k, dur_ms, two, a[0].x, a[0].y,
+		 k > 0 ? a[k - 1].x : 0, k > 0 ? a[k - 1].y : 0, type, cw);
+
+	fts_stroke_reset(false);
+	if (type != OPLUS_GESTURE_NONE)
+		oplus_touch_report_gesture(ts_data->input_dev, type, a, k, cw);
+}
+
+void fts_gesture_process_points(struct fts_ts_data *ts_data)
+{
+	struct ts_event *events = ts_data->events;
+	struct oplus_tp_point cur[2] = { { -1, -1 }, { -1, -1 } };
+	int i, active = 0;
+
+	if (!ts_data->suspended || !ts_data->gesture_raw_mode)
+		return;
+
+	for (i = 0; i < ts_data->touch_point; i++) {
+		if (!EVENT_DOWN(events[i].flag))
+			continue;
+		if (events[i].x > 2000 || events[i].y > 3000)
+			continue;
+		if (active < 2) {
+			cur[active].x = (s16)events[i].x;
+			cur[active].y = (s16)events[i].y;
+		}
+		active++;
+	}
+
+	if (active == 0) {
+		if (fts_rec.active)
+			fts_stroke_finish(ts_data);
+		return;
+	}
+
+	if (!fts_rec.active) {
+		fts_rec.active = true;
+		fts_rec.n = 0;
+		fts_rec.max_fingers = active;
+		fts_rec.start_j = jiffies;
+	} else if (active > fts_rec.max_fingers) {
+		fts_rec.max_fingers = active;
+	}
+
+	if (fts_rec.n == 0) {
+		fts_rec.pt[0][0] = cur[0];
+		fts_rec.pt[0][1] = cur[1];
+		fts_rec.n = 1;
+	} else if (fts_rec.n < FTS_REC_MAX) {
+		struct oplus_tp_point *prev = fts_rec.pt[fts_rec.n - 1];
+		int dx = cur[0].x - prev[0].x;
+		int dy = cur[0].y - prev[0].y;
+		bool second_changed = (fts_both_down(cur) != fts_both_down(prev));
+
+		if (second_changed || (dx * dx + dy * dy) >= FTS_REC_STEP_SQ) {
+			fts_rec.pt[fts_rec.n][0] = cur[0];
+			fts_rec.pt[fts_rec.n][1] = cur[1];
+			fts_rec.n++;
+		}
+	}
+}
+#else
+static inline void fts_stroke_reset(bool clear_tap) {}
+void fts_gesture_process_points(struct fts_ts_data *ts_data) {}
+#endif
+
 /*****************************************************************************
 * Global variable or extern global variabls/functions
 *****************************************************************************/
@@ -388,7 +561,7 @@ int fts_gesture_readdata(struct fts_ts_data *ts_data, u8 *data)
 
 void fts_gesture_recovery(struct fts_ts_data *ts_data)
 {
-	if (ts_data->gesture_suspended && ts_data->suspended) {
+	if (ts_data->gesture_suspended && ts_data->suspended && !ts_data->gesture_raw_mode) {
 		FTS_DEBUG("gesture recovery...");
 		fts_write_reg(0xD1, 0xFF);
 		fts_write_reg(0xD2, 0xFF);
@@ -407,9 +580,25 @@ int fts_gesture_suspend(struct fts_ts_data *ts_data)
 	u8 state = 0xFF;
 
 	FTS_FUNC_ENTER();
+	fts_stroke_reset(true);
 	if (enable_irq_wake(ts_data->irq)) {
 		FTS_DEBUG("enable_irq_wake(irq:%d) fail", ts_data->irq);
 	}
+
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+	/*
+	 * camellia's FW_GESTURE (0x66) only emits double tap (0x24). When drawn
+	 * gestures are enabled, keep the normal FW (0xAA) running so we receive
+	 * raw coordinates and recognize V ^ < > O || M W + double tap in-kernel.
+	 */
+	if (oplus_touch_drawn_enabled()) {
+		ts_data->gesture_raw_mode = true;
+		FTS_INFO("Enter raw gesture(suspend) with normal FW");
+		FTS_FUNC_EXIT();
+		return 0;
+	}
+#endif
+	ts_data->gesture_raw_mode = false;
 
 	ret = fts_enter_gesture_fw();
 	if (ret < 0) {
@@ -446,8 +635,16 @@ int fts_gesture_resume(struct fts_ts_data *ts_data)
 	u8 state = 0xFF;
 
 	FTS_FUNC_ENTER();
+	fts_stroke_reset(true);
 	if (disable_irq_wake(ts_data->irq)) {
 		FTS_DEBUG("disable_irq_wake(irq:%d) fail", ts_data->irq);
+	}
+
+	if (ts_data->gesture_raw_mode) {
+		ts_data->gesture_raw_mode = false;
+		FTS_INFO("resume from raw gesture successfully");
+		FTS_FUNC_EXIT();
+		return 0;
 	}
 
 	for (i = 0; i < 5; i++) {

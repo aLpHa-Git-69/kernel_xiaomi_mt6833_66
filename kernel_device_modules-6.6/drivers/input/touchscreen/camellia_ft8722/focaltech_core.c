@@ -741,7 +741,7 @@ static int fts_read_touchdata(struct fts_ts_data *data)
 	}
 
 
-	if (data->gesture_suspended) {
+	if (data->gesture_suspended && !data->gesture_raw_mode) {
 		ret = fts_gesture_readdata(data, buf + FTS_TOUCH_DATA_LEN);
 		if (0 == ret) {
 			FTS_INFO("succuss to get gesture data in irq handler");
@@ -870,13 +870,17 @@ static void fts_irq_read_report(void)
 
 	ret = fts_read_parse_touchdata(ts_data);
 	if (ret == 0) {
-		mutex_lock(&ts_data->report_mutex);
+		if (ts_data->gesture_raw_mode) {
+			fts_gesture_process_points(ts_data);
+		} else {
+			mutex_lock(&ts_data->report_mutex);
 #if FTS_MT_PROTOCOL_B_EN
-		fts_input_report_b(ts_data);
+			fts_input_report_b(ts_data);
 #else
-		fts_input_report_a(ts_data);
+			fts_input_report_a(ts_data);
 #endif
-		mutex_unlock(&ts_data->report_mutex);
+			mutex_unlock(&ts_data->report_mutex);
+		}
 	}
 #if	FTS_PALM_EN
 	enter_palm_mode(ts_data);
