@@ -154,7 +154,9 @@ rpmb-mtk.ko
 rpmb.ko
 rt_pd_manager.ko
 rtc-mt6397.ko
+hf_manager.ko
 scp.ko
+nanohub.ko
 sec-rng.ko
 spi-mt65xx.ko
 spmi-mtk-pmif.ko

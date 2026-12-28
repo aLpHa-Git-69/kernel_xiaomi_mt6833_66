@@ -34,7 +34,6 @@ flashlight.ko
 fmradio_drv_mt6631_6635.ko
 ged.ko
 gps_drv.ko
-hf_manager.ko
 imgsensor_isp6s_mon.ko
 irq-dbg.ko
 irq_monitor.ko
@@ -77,7 +76,6 @@ mtk_mdpm_v1.ko
 mtk_pbm.ko
 mtk_picachu.ko
 mtk_ppm_v3.ko
-nanohub.ko
 pmic_lbat_service.ko
 pmic_lvsys_notify.ko
 rps_perf.ko
