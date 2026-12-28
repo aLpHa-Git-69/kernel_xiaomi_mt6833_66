@@ -128,6 +128,7 @@ static struct {
 	bool extreme;
 	bool prevent_window;      /* node 194 */
 	bool prox_near;           /* node 199 */
+	int applied_ic;
 	int applied_game;
 	int glove;
 	long long glove_count;
@@ -136,6 +137,7 @@ static struct {
 	int scene[ARRAY_SIZE(scene_keys)];
 } br = {
 	.dtap_wanted = true,
+	.applied_ic = -1,
 	.applied_game = -1,
 };
 
@@ -166,6 +168,34 @@ static void sync_gesture_snapshot(void)
 	spin_unlock_irqrestore(&gesture_state_lock, flags);
 }
 
+bool oplus_touch_want_singletap(void)
+{
+	unsigned long flags;
+	bool want;
+
+	spin_lock_irqsave(&gesture_state_lock, flags);
+	want = gs_snap.oplus_armed && gs_snap.master && !gs_snap.blocked &&
+	       gs_snap.indep_set &&
+	       !!(gs_snap.indep_bits & BIT(OPLUS_GESTURE_SINGLE_TAP));
+	spin_unlock_irqrestore(&gesture_state_lock, flags);
+	return want;
+}
+EXPORT_SYMBOL_GPL(oplus_touch_want_singletap);
+
+bool oplus_touch_want_doubletap(void)
+{
+	unsigned long flags;
+	bool want;
+
+	spin_lock_irqsave(&gesture_state_lock, flags);
+	want = !gs_snap.oplus_armed ||
+	       (gs_snap.master && !gs_snap.blocked &&
+		(!gs_snap.indep_set || gs_snap.dtap_wanted));
+	spin_unlock_irqrestore(&gesture_state_lock, flags);
+	return want;
+}
+EXPORT_SYMBOL_GPL(oplus_touch_want_doubletap);
+
 /* --------------------------------------------------------- feature helpers -- */
 static int orientation_for(int dir)
 {
@@ -195,12 +225,17 @@ static void apply_gestures(void)
 		want_ic = master && !blocked;
 	else
 		want_ic = master && !blocked &&
-			  (br.dtap_wanted || READ_ONCE(drawn_gestures) ||
+			  (br.dtap_wanted ||
+			   !!(bits & BIT(OPLUS_GESTURE_SINGLE_TAP)) ||
+			   READ_ONCE(drawn_gestures) ||
 			   !!(bits & OPLUS_DRAW_MASK));
 
-	xiaomi_touch_set_gesture(want_ic ? 1 : 0);
-	pr_info("gestures: master=%d blocked=%d indep_set=%d indep=0x%x dtap=%d -> ic=%d\n",
-		master, blocked, br.indep_set, bits, br.dtap_wanted, want_ic);
+	if (want_ic != br.applied_ic) {
+		xiaomi_touch_set_gesture(want_ic ? 1 : 0);
+		br.applied_ic = want_ic ? 1 : 0;
+		pr_info("gestures: master=%d blocked=%d indep_set=%d indep=0x%x dtap=%d -> ic=%d\n",
+			master, blocked, br.indep_set, bits, br.dtap_wanted, want_ic);
+	}
 }
 
 static void apply_game(void)
@@ -400,6 +435,8 @@ int oplus_touch_report_gesture(struct input_dev *dev, int oplus_gesture,
 			  !!(OPLUS_DRAW_MASK & BIT(oplus_gesture));
 	} else if (oplus_gesture == OPLUS_GESTURE_DOUBLE_TAP) {
 		allowed = dtap_wanted;
+	} else if (oplus_gesture == OPLUS_GESTURE_SINGLE_TAP) {
+		allowed = !!(bits & BIT(OPLUS_GESTURE_SINGLE_TAP));
 	} else {
 		/*
 		 * OxygenOS 16 OplusGestureUI only writes BIT(DOUBLE_TAP) (or BIT(16)

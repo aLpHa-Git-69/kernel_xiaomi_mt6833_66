@@ -104,9 +104,10 @@ static struct fts_gesture_st fts_gesture_data;
 #define FTS_REC_MAX		255
 #define FTS_REC_STEP_SQ		(16 * 16)
 #define FTS_DTAP_MAX_MS		500
+#define FTS_STAP_DELAY_MS	300
 #define FTS_DTAP_MAX_DIST_SQ	(200 * 200)
 #define FTS_TAP_MAX_SIZE	160
-#define FTS_TAP_MAX_MS		350
+#define FTS_TAP_MAX_MS		450
 
 static struct {
 	struct oplus_tp_point pt[FTS_REC_MAX][2];
@@ -116,15 +117,49 @@ static struct {
 	unsigned long start_j;
 	unsigned long last_tap_j;
 	struct oplus_tp_point last_tap_pt;
+	struct oplus_tp_point pending_tap_pt;
+	atomic_t single_tap_pending;
+	bool single_tap_init;
+	struct delayed_work single_tap_work;
+	struct fts_ts_data *ts_data;
 } fts_rec;
+
+static void fts_cancel_single_tap(void)
+{
+	if (fts_rec.single_tap_init && atomic_xchg(&fts_rec.single_tap_pending, 0))
+		cancel_delayed_work(&fts_rec.single_tap_work);
+}
+
+static void fts_single_tap_work_fn(struct work_struct *work)
+{
+	struct fts_ts_data *ts_data = fts_rec.ts_data;
+	struct oplus_tp_point pt;
+
+	if (!atomic_xchg(&fts_rec.single_tap_pending, 0))
+		return;
+
+	if (!ts_data || !ts_data->input_dev ||
+	    !ts_data->suspended || !ts_data->gesture_raw_mode)
+		return;
+	if (!oplus_touch_want_singletap())
+		return;
+
+	pt = fts_rec.pending_tap_pt;
+	FTS_INFO("raw stroke: single tap (delayed) (%d,%d)", pt.x, pt.y);
+	oplus_touch_report_gesture(ts_data->input_dev,
+				   OPLUS_GESTURE_SINGLE_TAP,
+				   &pt, 1, false);
+}
 
 static void fts_stroke_reset(bool clear_tap)
 {
 	fts_rec.n = 0;
 	fts_rec.max_fingers = 0;
 	fts_rec.active = false;
-	if (clear_tap)
+	if (clear_tap) {
 		fts_rec.last_tap_j = 0;
+		fts_cancel_single_tap();
+	}
 }
 
 static bool fts_both_down(const struct oplus_tp_point *p)
@@ -171,14 +206,16 @@ static void fts_stroke_finish(struct fts_ts_data *ts_data)
 		}
 		size = max(x1 - x0, y1 - y0);
 
-		/* Double-tap detection on short single-finger taps */
+		/* Single-tap / double-tap detection on short single-finger taps */
 		if (fts_rec.max_fingers == 1 && size < FTS_TAP_MAX_SIZE &&
 		    dur_ms < FTS_TAP_MAX_MS) {
 			unsigned long now = jiffies;
 			int dx = a[0].x - fts_rec.last_tap_pt.x;
 			int dy = a[0].y - fts_rec.last_tap_pt.y;
+			bool want_st = oplus_touch_want_singletap();
+			bool want_dt = oplus_touch_want_doubletap();
 
-			if (fts_rec.last_tap_j &&
+			if (want_dt && fts_rec.last_tap_j &&
 			    time_before(now, fts_rec.last_tap_j + msecs_to_jiffies(FTS_DTAP_MAX_MS)) &&
 			    (dx * dx + dy * dy) <= FTS_DTAP_MAX_DIST_SQ) {
 				FTS_INFO("raw stroke: double tap (%d,%d)", a[0].x, a[0].y);
@@ -188,8 +225,26 @@ static void fts_stroke_finish(struct fts_ts_data *ts_data)
 							   a, 1, false);
 				return;
 			}
+
+			if (want_st && !want_dt) {
+				/* AOD mode (BIT(16) set, double-tap off): wake immediately */
+				FTS_INFO("raw stroke: single tap (%d,%d)", a[0].x, a[0].y);
+				fts_stroke_reset(true);
+				oplus_touch_report_gesture(ts_data->input_dev,
+							   OPLUS_GESTURE_SINGLE_TAP,
+							   a, 1, false);
+				return;
+			}
+
 			fts_rec.last_tap_j = now;
 			fts_rec.last_tap_pt = a[0];
+			if (want_st && fts_rec.single_tap_init && ts_data->ts_workqueue) {
+				fts_rec.pending_tap_pt = a[0];
+				atomic_set(&fts_rec.single_tap_pending, 1);
+				mod_delayed_work(ts_data->ts_workqueue,
+						 &fts_rec.single_tap_work,
+						 msecs_to_jiffies(FTS_STAP_DELAY_MS));
+			}
 			fts_stroke_reset(false);
 			return;
 		}
@@ -197,6 +252,7 @@ static void fts_stroke_finish(struct fts_ts_data *ts_data)
 
 	/* Drawn gesture resets pending single-tap */
 	fts_rec.last_tap_j = 0;
+	fts_cancel_single_tap();
 
 	type = (k >= 4) ? oplus_touch_shape(a, k, &cw) : OPLUS_GESTURE_NONE;
 	if (two) {
@@ -206,13 +262,18 @@ static void fts_stroke_finish(struct fts_ts_data *ts_data)
 			tb == type) ? OPLUS_GESTURE_DOUBLE_SWIP : OPLUS_GESTURE_NONE;
 	}
 
-	FTS_INFO("raw stroke: n=%d k=%d dur=%lums two=%d (%d,%d)->(%d,%d) type=%d cw=%d",
-		 n, k, dur_ms, two, a[0].x, a[0].y,
-		 k > 0 ? a[k - 1].x : 0, k > 0 ? a[k - 1].y : 0, type, cw);
-
-	fts_stroke_reset(false);
-	if (type != OPLUS_GESTURE_NONE)
+	if (type != OPLUS_GESTURE_NONE) {
+		FTS_INFO("raw stroke: n=%d k=%d dur=%lums two=%d (%d,%d)->(%d,%d) type=%d cw=%d",
+			 n, k, dur_ms, two, a[0].x, a[0].y,
+			 k > 0 ? a[k - 1].x : 0, k > 0 ? a[k - 1].y : 0, type, cw);
+		fts_stroke_reset(false);
 		oplus_touch_report_gesture(ts_data->input_dev, type, a, k, cw);
+	} else {
+		FTS_DEBUG("raw stroke: n=%d k=%d dur=%lums two=%d (%d,%d)->(%d,%d) type=0",
+			  n, k, dur_ms, two, a[0].x, a[0].y,
+			  k > 0 ? a[k - 1].x : 0, k > 0 ? a[k - 1].y : 0);
+		fts_stroke_reset(false);
+	}
 }
 
 void fts_gesture_process_points(struct fts_ts_data *ts_data)
@@ -666,13 +727,18 @@ int fts_gesture_resume(struct fts_ts_data *ts_data)
 int fts_gesture_set_mode(int enable)
 {
 	struct fts_ts_data *ts_data = fts_data;
+	bool want = !!enable;
 
 	if (!ts_data || !ts_data->input_dev)
 		return -ENODEV;
 
 	mutex_lock(&ts_data->input_dev->mutex);
-	ts_data->gesture_mode = enable ? ENABLE : DISABLE;
-	fts_gesture_flag = !!enable;
+	if (ts_data->gesture_mode == want) {
+		mutex_unlock(&ts_data->input_dev->mutex);
+		return 0;
+	}
+	ts_data->gesture_mode = want ? ENABLE : DISABLE;
+	fts_gesture_flag = want;
 	mutex_unlock(&ts_data->input_dev->mutex);
 	FTS_INFO("gesture_mode set to %d", ts_data->gesture_mode);
 	return 0;
@@ -742,6 +808,12 @@ int fts_gesture_init(struct fts_ts_data *ts_data)
 
 	memset(&fts_gesture_data, 0, sizeof(struct fts_gesture_st));
 	ts_data->gesture_mode = DISABLE;
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+	fts_rec.ts_data = ts_data;
+	INIT_DELAYED_WORK(&fts_rec.single_tap_work, fts_single_tap_work_fn);
+	fts_rec.single_tap_init = true;
+	atomic_set(&fts_rec.single_tap_pending, 0);
+#endif
 
 	FTS_FUNC_EXIT();
 	return 0;
@@ -750,6 +822,14 @@ int fts_gesture_init(struct fts_ts_data *ts_data)
 int fts_gesture_exit(struct fts_ts_data *ts_data)
 {
 	FTS_FUNC_ENTER();
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+	if (fts_rec.single_tap_init) {
+		atomic_set(&fts_rec.single_tap_pending, 0);
+		cancel_delayed_work_sync(&fts_rec.single_tap_work);
+		fts_rec.single_tap_init = false;
+	}
+	fts_rec.ts_data = NULL;
+#endif
 	sysfs_remove_group(&ts_data->dev->kobj, &fts_gesture_group);
 	FTS_FUNC_EXIT();
 	return 0;

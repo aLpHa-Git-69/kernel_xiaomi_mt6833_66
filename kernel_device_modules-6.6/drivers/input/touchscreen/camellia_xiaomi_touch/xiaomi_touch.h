@@ -146,6 +146,8 @@ int xiaomi_touch_set_palm(int enable);
 int oplus_touch_init(void);
 void oplus_touch_exit(void);
 bool oplus_touch_drawn_enabled(void);
+bool oplus_touch_want_singletap(void);
+bool oplus_touch_want_doubletap(void);
 int oplus_touch_shape(const struct oplus_tp_point *p, int n, bool *cw);
 int oplus_touch_report_gesture(struct input_dev *dev, int oplus_gesture,
 			       const struct oplus_tp_point *pts, int n, bool cw);
