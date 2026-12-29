@@ -17,6 +17,7 @@ camera_dpe_isp60.ko
 camera_eeprom_isp6s_mon.ko
 camera_fdvt_isp51.ko
 camera_isp.ko
+camera_mem.ko
 camera_mfb_isp6s.ko
 camera_rsc_isp6s.ko
 camera_wpe_isp6s.ko

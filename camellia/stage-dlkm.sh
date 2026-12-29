@@ -70,9 +70,9 @@ for list_file in "$R/camellia/ramdisk-modules-boot.txt" "$R/camellia/vendor_dlkm
   done < "$list_file"
 done
 
-# Sanity check critical audio, GPU, and native 6.6 VCU/vcodec modules
+# Sanity check critical audio, GPU, camera, and native 6.6 VCU/vcodec modules
 for ko in camellia_aw87559 camellia_fs1815 mt6833-mt6359p snd-soc-mt6359 snd-soc-mt6833-afe \
-          mali_kbase_mt6833_r49 mtk-vcu mtk-vcodec-common mtk-vcodec-dec-v1 mtk-vcodec-enc-v1 isee; do
+          camera_isp camera_mem mali_kbase_mt6833_r49 mtk-vcu mtk-vcodec-common mtk-vcodec-dec-v1 mtk-vcodec-enc-v1 isee; do
   [ -s "$M_ALL/$ko.ko" ] || { echo "missing required module: $ko.ko" >&2; exit 1; }
 done
 
