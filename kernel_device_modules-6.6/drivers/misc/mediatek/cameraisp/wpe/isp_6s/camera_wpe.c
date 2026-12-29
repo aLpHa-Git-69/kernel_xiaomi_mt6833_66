@@ -2814,6 +2814,9 @@ static inline void WPE_Prepare_Enable_ccf_clock(void)
 {
 	int ret;
 
+	if (!WPE_devs || !WPE_devs->dev)
+		return;
+
 	pm_runtime_get_sync(WPE_devs->dev);
 
 	/* In 6873, 6853, larb9 here  is IMG2 larb11*/
@@ -2884,7 +2887,8 @@ static inline void WPE_Disable_Unprepare_ccf_clock(void)
 
 	CG_DUAL_WPE_ON = CG_DISABLE;
 
-	pm_runtime_put_sync(WPE_devs->dev);
+	if (WPE_devs && WPE_devs->dev)
+		pm_runtime_put_sync(WPE_devs->dev);
 
 	LOG_INF("CG_DUAL_WPE_ON = %d\n",CG_DUAL_WPE_ON);
 }
@@ -5893,14 +5897,16 @@ static signed int __init WPE_Init(void)
 	}
 
 	/* Cmdq */
-	/* Register WPE callback */
+	/* Register WPE callback only when a WPE device probed */
 #ifndef EP_CODE_MARK_CMDQ
-	LOG_INF("register wpe callback for CMDQ");
-	cmdqCoreRegisterCB(mdp_get_group_wpe(),
-					WPE_ClockOnCallback,
-					WPE_DumpCallback,
-					WPE_ResetCallback,
-					WPE_ClockOffCallback);
+	if (nr_WPE_devs > 0 && WPE_devs && WPE_devs->dev) {
+		LOG_INF("register wpe callback for CMDQ");
+		cmdqCoreRegisterCB(mdp_get_group_wpe(),
+						WPE_ClockOnCallback,
+						WPE_DumpCallback,
+						WPE_ResetCallback,
+						WPE_ClockOffCallback);
+	}
 #endif
 
 #if IS_ENABLED(CONFIG_PM)
@@ -5931,6 +5937,9 @@ static void __exit WPE_Exit(void)
 	/* Unregister WPE callback */
 #ifndef EP_CODE_MARK_CMDQ
 	cmdqCoreRegisterCB(mdp_get_group_wpe(), NULL, NULL, NULL, NULL);
+#endif
+#if IS_ENABLED(CONFIG_PM)
+	unregister_pm_notifier(&wpe_suspend_pm_notifier_func);
 #endif
 
 	kfree(pLog_kmalloc);

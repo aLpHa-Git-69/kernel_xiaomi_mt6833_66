@@ -24,6 +24,11 @@ int ccu_allocate_mem(struct ccu_device_s *dev, struct CcuMemHandle *memHandle,
 	if (memHandle == NULL)
 		return -2;
 
+	if (size <= 0) {
+		LOG_ERR("invalid size(%d)\n", size);
+		return -EINVAL;
+	}
+
 	LOG_DBG("size(%d) cached(%d)\n", ssize, cached);
 	// get buffer virtual address
 	memHandle->meminfo.size = ssize;

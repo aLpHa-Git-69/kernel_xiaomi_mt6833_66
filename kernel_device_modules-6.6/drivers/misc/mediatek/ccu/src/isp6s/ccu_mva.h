@@ -17,14 +17,15 @@
 
 #endif
 struct CcuMemInfo {
+	uint32_t chksum;
 	int shareFd;
+	char *va;
 	unsigned int align_mva;
 	unsigned int mva;
 	unsigned int size;
 	unsigned int occupiedSize;
 	unsigned int cached;
 	bool ion_log;
-	char *va;
 };
 struct CcuMemHandle {
 	struct CcuMemInfo meminfo;
