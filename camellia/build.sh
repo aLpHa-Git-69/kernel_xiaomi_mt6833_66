@@ -11,7 +11,23 @@ if [ "${USE_CCACHE:-0}" = 1 ]; then
   command -v ccache >/dev/null || { echo "ccache not found" >&2; exit 1; }
   A+=("CC=ccache clang")
 fi
+SUKISU="${SUKISU:-1}"
+SUKISU_COMMIT="${SUKISU_COMMIT:-645ef9860b9b7f900bb5d1b27e224f2c311d39c0}"
 if [ "$1" != mtk-only ]; then
+if [ "$SUKISU" = 1 ]; then
+  if [ ! -f "$K/KernelSU/kernel/Kbuild" ]; then
+    rm -rf "$K/KernelSU"
+    mkdir -p "$K/KernelSU"
+    git -C "$K/KernelSU" init -q
+    git -C "$K/KernelSU" remote add origin https://github.com/SukiSU-Ultra/SukiSU-Ultra.git
+    git -C "$K/KernelSU" fetch --depth=1 origin "$SUKISU_COMMIT"
+    git -C "$K/KernelSU" checkout -q --detach FETCH_HEAD
+  fi
+  [ -f "$K/KernelSU/kernel/Kbuild" ] || { echo "SukiSU-Ultra checkout missing kernel/Kbuild" >&2; exit 1; }
+  ln -sfn ../KernelSU/kernel "$K/drivers/kernelsu"
+  grep -qxF 'obj-$(CONFIG_KSU) += kernelsu/' "$K/drivers/Makefile" || printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> "$K/drivers/Makefile"
+  grep -qxF 'source "drivers/kernelsu/Kconfig"' "$K/drivers/Kconfig" || printf '\nsource "drivers/kernelsu/Kconfig"\n' >> "$K/drivers/Kconfig"
+fi
 mkdir -p "$O"; : > "$O/.config"
 ( cd "$O" && make "${A[@]}" gki_defconfig > config.log 2>&1 && \
   bash "$K/scripts/kconfig/merge_config.sh" -m .config "$DM/arch/arm64/configs/mgk_64_k66_defconfig" \
